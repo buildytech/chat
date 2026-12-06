@@ -6,8 +6,8 @@ UI8Kit rules live with the contract. Copied here from [`github.com/ui8kit/contra
 
 ## Owner delivery rules
 
-Community participation follows [CONTRIBUTING.md](CONTRIBUTING.md): no pull requests or unsolicited patches;
-questions in Discussions, concrete reports through Issue forms. Sensitive reports follow [SECURITY.md](SECURITY.md)
+Community participation follows [CONTRIBUTING.md](CONTRIBUTING.md): public issues, discussions and pull requests
+are closed; do not send unsolicited patches. Sensitive reports follow [SECURITY.md](SECURITY.md)
 and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). The hosted chat is not launched; public project site: buildy.tw,
 available components: ui.buildy.tw, planned chat address: chat.buildy.tw.
 

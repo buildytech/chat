@@ -9,7 +9,7 @@ commitment. The hosted chat is not publicly launched. Self-hosted operators mana
 
 Use [GitHub Private Vulnerability Reporting](https://github.com/buildytech/chat/security/advisories/new).
 If unavailable, email **alexyos.dev@gmail.com** with subject `BuildY Chat security report`.
-Never post exploit details, credentials or private data in public Issues or Discussions.
+Public issues and discussions are closed. Never post exploit details, credentials or private data publicly.
 
 Include affected commit/version, Browser or runtime context, minimal reproduction, expected security boundary,
 potential impact and sanitized evidence. Use only systems and data you are authorized to test. Do not send real keys,

@@ -1,7 +1,7 @@
 # Code of Conduct
 
-BuildY Chat welcomes people across backgrounds and experience levels. These rules apply to project Issues,
-Discussions, other project-managed spaces, and representation of the project in public.
+BuildY Chat welcomes people across backgrounds and experience levels. These rules apply to project-managed
+spaces and representation of the project in public.
 
 ## Expected behavior
 

@@ -11,8 +11,6 @@ this is not an available demo or a launch announcement.
 
 - [BuildY](https://buildy.tw) — project website.
 - [UI8Kit](https://ui.buildy.tw) — available components.
-- [Discussions](https://github.com/buildytech/chat/discussions) — questions, ideas and feedback.
-- [Issues](https://github.com/buildytech/chat/issues/new/choose) — reproducible bugs and concrete proposals.
 
 ## What works today
 
@@ -74,9 +72,8 @@ See [runtime setup](docs/xai-grok.md) and [protected deployment](docs/deploy-xai
 
 ## Participate
 
-We welcome bug reports, testing, UX feedback, documentation suggestions and translation feedback.
-**Pull requests are not accepted at this stage.** Maintainers implement changes after discussion; please do not open
-PRs or send unsolicited patches. This keeps review manageable while the architecture evolves.
+Public issues, discussions and pull requests are closed. Do not open PRs or send unsolicited patches.
+Maintainers implement changes; this keeps review manageable while the architecture evolves.
 
 Read [Contributing](CONTRIBUTING.md), [Support](SUPPORT.md), and the [Code of Conduct](CODE_OF_CONDUCT.md).
 Report vulnerabilities privately through [our security policy](SECURITY.md).
