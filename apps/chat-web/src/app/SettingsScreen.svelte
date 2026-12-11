@@ -2,6 +2,7 @@
      modules put in the "settings.screen" slot; without a module it says there is nothing to set here. -->
 <script lang="ts">
 	import { onMount } from "svelte";
+	import { base } from "$app/paths";
 	import Box from "$registry/compose/Box.svelte";
 	import Group from "$registry/compose/Group.svelte";
 	import Stack from "$registry/compose/Stack.svelte";
@@ -26,7 +27,7 @@
 	<Stack align="stretch" class="mx-auto w-full max-w-4xl gap-6 p-4 md:p-8">
 		<Group tag="header" class="items-center justify-between gap-4">
 			<Group class="items-center gap-4">
-				<Link href="/" class="text-sm underline" data-action="settings-back">{t("settingsScreen.back")}</Link>
+				<Link href={`${base}/`} class="text-sm underline" data-action="settings-back">{t("settingsScreen.back")}</Link>
 				<Title as={1} class="text-xl font-semibold">{t("settingsScreen.title")}</Title>
 			</Group>
 			<Button size="sm" variant="outline" pressed={theme.isDark} aria-label={t("settingsScreen.dark")} data-action="settings-dark" onclick={() => theme.toggle()}>

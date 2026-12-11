@@ -2,7 +2,7 @@ import adapter from '@sveltejs/adapter-static';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { readBuildConfig } from './config.js';
 
-const { buildDir } = readBuildConfig(process.env);
+const { buildDir, basePath } = readBuildConfig(process.env);
 
 /** @type {import('@sveltejs/kit').Config} */
 const config = {
@@ -15,6 +15,8 @@ const config = {
 			fallback: '200.html',
 			strict: false
 		}),
+		// BUILDY_BASE: serve the app under a sub-path (e.g. /constructor inside a host cabinet); "" = the site root.
+		paths: { base: basePath },
 		// Content-Security-Policy of the app shell (ADR 0043): SvelteKit puts the hash of its one inline bootstrap script into a
 		// <meta> policy of every page, the fallback included. frame-ancestors cannot be set by a meta tag; vercel.json sends it.
 		csp: {

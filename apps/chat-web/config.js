@@ -10,6 +10,7 @@
  * @property {boolean} moduleChat       VITE_MODULE_CHAT: the chat module is built in (ADR 0041). Default on.
  * @property {string} runtimeProxyTarget XAI_RUNTIME_PROXY_TARGET: where dev / preview proxies /runtime (chat module only).
  * @property {string} buildDir          BUILDY_BUILD_DIR: output directory of the static build (a second build beside the default one).
+ * @property {string} basePath          BUILDY_BASE: the path the app is served under (kit paths.base), e.g. "/constructor"; "" = the site root.
  * @property {string} commit            VERCEL_GIT_COMMIT_SHA: the commit a Vercel build came from ("" elsewhere); named in session files.
  */
 
@@ -23,6 +24,17 @@ export function moduleEnabled(/** @type {string | undefined} */ value) {
 const text = (/** @type {string | undefined} */ value) => (value ?? "").trim();
 
 /**
+ * `BUILDY_BASE` as SvelteKit `paths.base`: "" (the root, default) or "/a" / "/a/b" (leading slash, no trailing slash,
+ * plain path segments). A malformed value fails the build rather than serving the app under a wrong path.
+ */
+export function basePath(/** @type {string | undefined} */ value) {
+	const v = text(value).replace(/\/+$/, "");
+	if (v === "") return "";
+	if (!/^(\/[A-Za-z0-9._~-]+)+$/.test(v)) throw new Error(`BUILDY_BASE must look like /constructor (got ${JSON.stringify(value)})`);
+	return v;
+}
+
+/**
  * @param {Record<string, string | undefined>} env   the process env (wins)
  * @param {Record<string, string | undefined>} [fileEnv]   VITE_* values of the .env files (vite `loadEnv`)
  * @returns {BuildConfig}
@@ -32,6 +44,7 @@ export function readBuildConfig(env, fileEnv = {}) {
 		moduleChat: moduleEnabled(env.VITE_MODULE_CHAT ?? fileEnv.VITE_MODULE_CHAT),
 		runtimeProxyTarget: text(env.XAI_RUNTIME_PROXY_TARGET) || "http://127.0.0.1:18100",
 		buildDir: text(env.BUILDY_BUILD_DIR) || "build",
+		basePath: basePath(env.BUILDY_BASE),
 		commit: text(env.VERCEL_GIT_COMMIT_SHA)
 	};
 }

@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { boundaryViolations, i18nViolations } from "../lib/module-boundary.mjs";
-import { moduleEnabled } from "../../apps/chat-web/config.js";
+import { basePath, moduleEnabled, readBuildConfig } from "../../apps/chat-web/config.js";
 import { docOfProject, projectOfDoc } from "../../apps/chat-web/src/lib/project/doc.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -107,4 +107,13 @@ test("boundary rules catch what they are for (fixture tree)", () => {
 		assert.ok(problems.includes(expected), `${expected}\n${problems.join("\n")}`);
 	}
 	assert.equal(problems.some((p) => p.startsWith("lib/ok.ts")), false, "the port in lib/modules is not a module");
+});
+
+test("BUILDY_BASE becomes kit paths.base: empty by default, a plain sub-path, malformed values refused", () => {
+	assert.equal(readBuildConfig({}).basePath, "");
+	for (const empty of [undefined, "", "  ", "/"]) assert.equal(basePath(empty), "", String(empty));
+	assert.equal(basePath("/constructor"), "/constructor");
+	assert.equal(basePath(" /constructor/ "), "/constructor");
+	assert.equal(basePath("/a/b-c"), "/a/b-c");
+	for (const bad of ["constructor", "/a b", "//x", "/x?y", "https://x"]) assert.throws(() => basePath(bad), /BUILDY_BASE/, bad);
 });

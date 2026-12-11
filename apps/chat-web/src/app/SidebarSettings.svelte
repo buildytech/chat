@@ -1,5 +1,6 @@
 <!-- The Settings region of the sidebar: chat theme, interface language, preview labels, theme import, session file, clear storage. -->
 <script lang="ts">
+	import { base } from "$app/paths";
 	import { X } from "$lib/shell-icons";
 	import Group from "$registry/compose/Group.svelte";
 	import Stack from "$registry/compose/Stack.svelte";
@@ -119,7 +120,7 @@
 		<SettingsThemeImport />
 		<SettingsSessionFile />
 		{#if hasScreen}
-			<Link href="/settings" class="px-2 py-1 text-xs underline" data-action="open-settings-screen">{t("settings.screenLink")}</Link>
+			<Link href={`${base}/settings`} class="px-2 py-1 text-xs underline" data-action="open-settings-screen">{t("settings.screenLink")}</Link>
 		{/if}
 		<Button
 			class="flex w-full items-center justify-start rounded px-2 py-1 text-xs text-destructive hover:bg-accent/70"
