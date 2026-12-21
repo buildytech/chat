@@ -1,21 +1,22 @@
 {
-  "name": "@buildytech/builder-core",
-  "description": "BuildY page and catalog core: page document, edit gates, props gate, render probe, Stock catalog snapshot and search. No chat or model dependencies.",
-  "version": "0.0.0",
-  "private": true,
-  "type": "module",
-  "license": "Apache-2.0",
-  "main": "./src/index.ts",
-  "types": "./src/index.ts",
-  "exports": {
-    ".": "./src/index.ts",
-    "./props-gate": "./src/catalog/props-gate.ts"
-  },
-  "dependencies": {
-    "@buildytech/page-contract": "0.0.0",
-    "ajv": "8.20.0"
-  },
-  "scripts": {
-    "test": "node ../../scripts/run-tests.mjs builder-core"
-  }
+	"name": "@buildytech/builder-core",
+	"description": "BuildY page and catalog core: page document, edit gates, props gate, render probe, Stock catalog snapshot and search. No chat or model dependencies.",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"license": "Apache-2.0",
+	"main": "./src/index.ts",
+	"types": "./src/index.ts",
+	"exports": {
+		".": "./src/index.ts",
+		"./props-gate": "./src/catalog/props-gate.ts",
+		"./entity": "./src/entity-gate.ts"
+	},
+	"dependencies": {
+		"@buildytech/page-contract": "0.0.0",
+		"ajv": "8.20.0"
+	},
+	"scripts": {
+		"test": "node ../../scripts/run-tests.mjs builder-core"
+	}
 }

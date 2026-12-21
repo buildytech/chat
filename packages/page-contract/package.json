@@ -9,7 +9,8 @@
 	"types": "./src/index.ts",
 	"exports": {
 		".": "./src/index.ts",
-		"./session": "./src/session.ts"
+		"./session": "./src/session.ts",
+		"./entity": "./src/entity.ts"
 	},
 	"dependencies": {
 		"@ui8kit/contract": "^0.5.0"
