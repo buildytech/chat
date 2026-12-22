@@ -1,3 +1,3 @@
 /** The project module: page, skin, history and persistence of a project; no chat code (ADR 0040). */
-export { getProject, getProjects, getProjectSkin, getSelectedProject, setProjectSkin } from "./store.svelte.ts";
+export { getProject, getProjects, getProjectSkin, getSelectedProject, setProjectEntityExtension, setProjectSkin } from "./store.svelte.ts";
 export type { Project, ProjectSummary } from "./types.ts";
