@@ -298,6 +298,9 @@
 		"cms.fieldLabel": "Подпись поля",
 		"cms.fieldType": "Тип поля",
 		"cms.fieldName": "Поле коллекции",
-		"cms.fieldAdd": "Добавить поле"
+		"cms.fieldAdd": "Добавить поле",
+		"cms.richContentTitle": "Rich-контент (EditorY)",
+		"cms.richContentHint": "Markdown + YAML frontmatter на базе ui8kit/editory.",
+		"cms.richContentWords": "{count} слов"
 	}
 }

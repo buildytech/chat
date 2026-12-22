@@ -298,6 +298,9 @@
 		"cms.fieldLabel": "Field label",
 		"cms.fieldType": "Input type",
 		"cms.fieldName": "Collection field",
-		"cms.fieldAdd": "Add field"
+		"cms.fieldAdd": "Add field",
+		"cms.richContentTitle": "Rich Content (EditorY)",
+		"cms.richContentHint": "Markdown + YAML frontmatter powered by ui8kit/editory.",
+		"cms.richContentWords": "{count} words"
 	}
 }

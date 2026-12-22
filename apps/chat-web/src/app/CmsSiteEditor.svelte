@@ -34,6 +34,7 @@
 	} from "$lib/entity/cms-store";
 	import { createLaravelStarterPreset } from "$lib/entity/starter-preset";
 	import CmsFormEditor from "./CmsFormEditor.svelte";
+	import CmsRichContentEditor from "./CmsRichContentEditor.svelte";
 
 	const project = $derived(getSelectedProject());
 	const ext = $derived(readEditableEntityExt(project?.ext.entity));
@@ -223,5 +224,7 @@
 
 			<CmsFormEditor {ext} onChange={saveExt} />
 		{/if}
+
+		<CmsRichContentEditor />
 	</Stack>
 </Block>
