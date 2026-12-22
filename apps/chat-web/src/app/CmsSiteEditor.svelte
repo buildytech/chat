@@ -34,7 +34,7 @@
 	} from "$lib/entity/cms-store";
 	import { createLaravelStarterPreset } from "$lib/entity/starter-preset";
 	import CmsFormEditor from "./CmsFormEditor.svelte";
-	import CmsRichContentEditor from "./CmsRichContentEditor.svelte";
+	import { creatorLayout } from "$lib/creator-layout.svelte";
 
 	const project = $derived(getSelectedProject());
 	const ext = $derived(readEditableEntityExt(project?.ext.entity));
@@ -225,6 +225,12 @@
 			<CmsFormEditor {ext} onChange={saveExt} />
 		{/if}
 
-		<CmsRichContentEditor />
+		<Stack align="stretch" gap="1" class="rounded border border-border bg-card p-3" data-slot="cms-content-launcher">
+			<Text tag="p" class="text-xs font-medium text-foreground">{t("cms.richContentTitle")}</Text>
+			<Text tag="p" class="text-xs text-muted-foreground">{t("cms.richContentHint")}</Text>
+			<Button size="sm" variant="secondary" data-action="open-content-editor" onclick={() => (creatorLayout.view = "content")}>
+				{t("cms.openContentEditor")}
+			</Button>
+		</Stack>
 	</Stack>
 </Block>

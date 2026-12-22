@@ -40,9 +40,11 @@ import { ExternalLink, Monitor, Smartphone, Tablet } from "$lib/shell-icons";
 	import { openPreviewWindow } from "$lib/browser/preview-window";
 	import { getBoundProjectId } from "$lib/page-store";
 	import { forwardShortcut } from "$lib/layout/shortcuts";
+	import { createNewRoutePage, getActiveRoute, handlePreviewLinkClick } from "$lib/entity/site-pages.svelte";
 
 	const page = $derived(getCurrentPage());
-	const currentUrl = $derived(page ? `/${page.slug}` : "/");
+	const currentUrl = $derived(getActiveRoute());
+	let missingRoute = $state<string | null>(null);
 	const savedRevision = $derived(getPageRevision());
 	const unapplied = $derived(hasUnappliedProposal());
 	const blocks = $derived(page ? blocksOf(page) : []);
@@ -103,6 +105,7 @@ import { ExternalLink, Monitor, Smartphone, Tablet } from "$lib/shell-icons";
 		mounted = mount(PreviewFrame, { target: doc.body, props: { frame } });
 		// Undo / redo of inspector edits also while focus is inside the preview frame.
 		doc.addEventListener("keydown", inspector.onKey);
+		doc.addEventListener("click", (event) => { missingRoute = handlePreviewLinkClick(event); });
 		// Layout shortcuts (Ctrl+B / Ctrl+I / Ctrl+\) also while focus is inside the frame (ADR 0017).
 		doc.addEventListener("keydown", (event) => {
    if (event.key === "Escape" && !event.defaultPrevented && inspectorPanel.open) {
@@ -238,6 +241,20 @@ import { ExternalLink, Monitor, Smartphone, Tablet } from "$lib/shell-icons";
 			</Button>
 		</Group>
 	</Group>
+
+	{#if missingRoute}
+		<Group class="shrink-0 items-center justify-between gap-2 border-b border-border bg-muted px-3 py-1" role="status" data-slot="preview-missing-route">
+			<Text tag="span" class="text-xs text-foreground">{t("pages.missingRouteHint").replace("{path}", missingRoute)}</Text>
+			<Group class="items-center gap-1">
+				<Button class="rounded bg-primary px-2 py-1 text-xs text-primary-foreground" onclick={() => { if (missingRoute) { createNewRoutePage("", missingRoute, true); missingRoute = null; } }}>
+					<Text tag="span">{t("pages.createRouteAction").replace("{path}", missingRoute)}</Text>
+				</Button>
+				<Button class="rounded px-2 py-1 text-xs text-muted-foreground hover:text-foreground" onclick={() => (missingRoute = null)}>
+					<Text tag="span">{t("pages.cancel")}</Text>
+				</Button>
+			</Group>
+		</Group>
+	{/if}
 
 	{#if unapplied || !clean}
 		<Stack

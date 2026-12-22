@@ -36,7 +36,7 @@ function createCreatorLayout() {
 	let viewport = $state(typeof window === "undefined" ? 1440 : window.innerWidth);
 	let resizing = $state(false);
 	// The workspace view: the inspector column exists only in Build on the Preview tab.
-	let view = $state<"preview" | "code">("preview");
+	let view = $state<"preview" | "content" | "code">("preview");
 
 	function persist() {
 		saveLayout(browserStorage(), layout);
@@ -87,7 +87,7 @@ function createCreatorLayout() {
 		get view() {
 			return view;
 		},
-		set view(next: "preview" | "code") {
+		set view(next: "preview" | "content" | "code") {
 			view = next;
 		},
 		size(pane: Pane): number {

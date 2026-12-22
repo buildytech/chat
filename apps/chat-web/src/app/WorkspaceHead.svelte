@@ -13,7 +13,7 @@ import { Maximize2, Minimize2, PanelLeft, PanelRight } from "$lib/shell-icons";
 	import { cn } from "$registry/utils/cn";
 	import { creatorLayout } from "$lib/creator-layout.svelte";
 
-	export type WorkspaceView = "preview" | "code";
+	export type WorkspaceView = "preview" | "content" | "code";
 
 	let {
 		view = $bindable("preview"),
@@ -55,7 +55,7 @@ import { Maximize2, Minimize2, PanelLeft, PanelRight } from "$lib/shell-icons";
 	</Button>
 
 	<Group class="gap-1 rounded bg-muted" role="tablist" aria-label={t("workspace.viewSwitcher")}>
-		{#each ["preview", "code"] as const as option (option)}
+		{#each ["preview", "content", "code"] as const as option (option)}
 			<Button
 				size="sm"
 				variant="ghost"

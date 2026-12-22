@@ -6,9 +6,11 @@
 	import { t } from "$lib/i18n/dictionary";
 	import { creatorLayout } from "$lib/creator-layout.svelte";
 	import CodePane from "./CodePane.svelte";
+	import ContentPane from "./ContentPane.svelte";
 	import InspectorSlideOver from "./InspectorSlideOver.svelte";
 	import { inspectorPanel } from "$lib/inspector/panel.svelte";
 	import PreviewPane from "./PreviewPane.svelte";
+	import SitePagesBar from "./SitePagesBar.svelte";
 	import WorkspaceHead from "./WorkspaceHead.svelte";
 
 	let {
@@ -50,6 +52,7 @@
 		{ontogglechat}
 		ontoggleinspector={toggleInspector}
 	/>
+	<SitePagesBar />
 	{#if creatorLayout.view === "preview"}
 		<Group align="stretch" class="relative min-h-0 flex-1 gap-0" data-slot="build-editor" data-mode={build ? "build" : "ask"}>
 			<PreviewPane />
@@ -58,6 +61,8 @@
 				<InspectorSlideOver />
 			{/if}
 		</Group>
+	{:else if creatorLayout.view === "content"}
+		<ContentPane />
 	{:else}
 		<CodePane />
 	{/if}

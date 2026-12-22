@@ -178,6 +178,16 @@ export function setProjectEntityExtension(entity: Record<string, unknown> | null
 	return true;
 }
 
+export function setProjectPagesExtension(pages: Record<string, unknown> | null): boolean {
+	const project = getSelectedProject();
+	if (!project) return false;
+	const ext = { ...project.ext };
+	if (pages) ext.pages = pages;
+	else delete ext.pages;
+	putProject({ ...project, ext, updatedAt: nowIso() });
+	return true;
+}
+
 export function setProjectEditoryExtension(editory: Record<string, unknown> | null): boolean {
 	const project = getSelectedProject();
 	if (!project) return false;
