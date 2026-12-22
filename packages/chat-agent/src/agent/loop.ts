@@ -150,7 +150,7 @@ async function runLoop(ctx: TurnContext, options: ExecutionOptions, execution: R
 	let nudged = false;
 	let forceNamed = false;
 	let completionAnnounced = false;
-	const changed = () => Boolean(state.proposal && state.proposal.diff.length > 0);
+	const changed = () => Boolean(state.proposal && (state.proposal.diff.length > 0 || state.proposal.entity || state.proposal.sitePages || state.proposal.editory));
 	execution.recorder.prefix(messages, tools);
 	const request = (toolChoice: Parameters<typeof send>[0]["toolChoice"], phase?: string, completionReason?: string) => send({ messages, tools, toolChoice, nudged, phase, completionReason });
 	let steps = 0;

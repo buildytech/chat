@@ -92,6 +92,18 @@
 						"type": "object",
 						"description": "Optional CMS Site Graph & Forms update (ext.entity). Omit on visual-only edits to preserve the existing CMS. Pass { attachStarterCms: true, siteGraph?, mutations? } to attach the 14-collection Laravel Starter CMS preset and/or update multi-page routes, navigation, and lead-form-simple mutations (gated by Entity Gate).",
 						"additionalProperties": true
+					},
+					"sitePages": {
+						"type": "object",
+						"description": "Optional map of additional route pages keyed by route path (e.g. \"/about\", \"/posts\", \"/products\", \"/contact\"). Each value is a full PageV2 document { title, slug, locale, seo, blocks } validated by the same catalog/props gate as page.",
+						"additionalProperties": true
+					},
+					"editory": {
+						"type": "object",
+						"description": "Optional map of per-route Markdown + YAML frontmatter documents keyed by route path (e.g. \"/about\", \"/posts/first-post\", \"/posts/second-post\", \"/posts/third-post\"). Use this to author blog posts and rich editorial copy.",
+						"additionalProperties": {
+							"type": "string"
+						}
 					}
 				}
 			}

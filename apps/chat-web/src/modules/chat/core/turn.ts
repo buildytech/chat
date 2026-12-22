@@ -7,6 +7,7 @@ import { MODEL_CATALOG_VERSION, POLICY_VERSION, TRIAL_POLICY_VERSION, formatChat
 import type { PageV2 } from "@buildytech/page-contract";
 import { entityExtensionIssues, type EntityProjectExtension } from "@buildytech/page-contract/entity";
 import { readEditableEntityExt } from "../../../lib/entity/cms-store.ts";
+import { getActiveRoute, readStoredRoutePages } from "../../../lib/entity/site-pages.svelte.ts";
 import { t } from "../../../lib/i18n/dictionary";
 import { fetchXaiStatus, runXaiTurn, type TurnRequest, type XaiRunResponse } from "../browser/xai-client";
 import { getSelectedModelId } from "../browser/models.svelte.ts";
@@ -74,7 +75,9 @@ function planTurn(brief: string, mode: AgentMode, currentMessageId?: string): Tu
 			conversation: conversationForTurn(session?.messages ?? [], currentMessageId),
 			...(session ? { cacheKey: chatCacheKey(session.id) } : {}),
 			today: authorToday(),
-			...(readEditableEntityExt(getSelectedProject()?.ext.entity) ? { entity: readEditableEntityExt(getSelectedProject()?.ext.entity)! } : {})
+			...(readEditableEntityExt(getSelectedProject()?.ext.entity) ? { entity: readEditableEntityExt(getSelectedProject()?.ext.entity)! } : {}),
+			activeRoute: getActiveRoute(),
+			...(Object.keys(readStoredRoutePages(getSelectedProject())).length ? { sitePages: readStoredRoutePages(getSelectedProject()) } : {})
 		}
 	};
 }
@@ -218,7 +221,7 @@ function provenanceFor(screenId: string | null): StoredPageProvenance {
  * The proposal of a reply, checked again here against the page the author sees (never trusted as sent): the same write
  * gate (`writePage`, props gate loaded), the same selection scope, and the diff recomputed from the two documents.
  */
-function checkedProposal(plan: TurnPlan, raw: { page: unknown; entity?: EntityProjectExtension }): { ok: true; page: PageV2; diff: DiffEntry[]; warnings: string[]; entity?: EntityProjectExtension } | { ok: false; code: string; message: string } {
+function checkedProposal(plan: TurnPlan, raw: { page: unknown; entity?: EntityProjectExtension; sitePages?: Record<string, PageV2>; editory?: Record<string, string> }): { ok: true; page: PageV2; diff: DiffEntry[]; warnings: string[]; entity?: EntityProjectExtension; sitePages?: Record<string, PageV2>; editory?: Record<string, string> } | { ok: false; code: string; message: string } {
 	const written = writePage(plan.base, { page: raw.page });
 	if (!written.ok) {
 		const first = written.issues[0];
@@ -229,17 +232,10 @@ function checkedProposal(plan: TurnPlan, raw: { page: unknown; entity?: EntityPr
 	if (outside.length) return { ok: false, code: "outside_scope", message: t("proposal.outsideScope") };
 	const eFirst = raw.entity ? entityExtensionIssues(raw.entity)[0] : undefined;
 	if (eFirst) return { ok: false, code: eFirst.code, message: `/entity${eFirst.path}: ${eFirst.message}` };
-	return { ok: true, page: written.page, diff: diffPages(plan.shown, written.page), warnings: written.warnings, ...(raw.entity ? { entity: raw.entity } : {}) };
+	return { ok: true, page: written.page, diff: diffPages(plan.shown, written.page), warnings: written.warnings, ...(raw.entity ? { entity: raw.entity } : {}), ...(raw.sitePages ? { sitePages: raw.sitePages } : {}), ...(raw.editory ? { editory: raw.editory } : {}) };
 }
 
-function newProposalState(input: {
-	page: PageV2;
-	diff: DiffEntry[];
-	warnings: string[];
-	baseRevision: number;
-	live: boolean;
-	entity?: EntityProjectExtension;
-}): ChatProposalState {
+function newProposalState(input: { page: PageV2; diff: DiffEntry[]; warnings: string[]; baseRevision: number; live: boolean; entity?: EntityProjectExtension; sitePages?: Record<string, PageV2>; editory?: Record<string, string> }): ChatProposalState {
 	return {
 		applied: false,
 		status: "pending",
@@ -251,7 +247,9 @@ function newProposalState(input: {
 		locale: input.page.locale,
 		baseRevision: input.baseRevision,
 		diff: input.diff,
-		...(input.entity ? { entity: input.entity } : {})
+		...(input.entity ? { entity: input.entity } : {}),
+		...(input.sitePages ? { sitePages: input.sitePages } : {}),
+		...(input.editory ? { editory: input.editory } : {})
 	};
 }
 
@@ -273,7 +271,7 @@ export function replyMessage(out: TurnOutcome): ChatMessage {
 	if (!checked.ok) {
 		return { ...base, text: `${result.text}\n\n${t("proposal.rejected").replace("{code}", checked.code).replace("{message}", checked.message)}`.trim() };
 	}
-	if (!checked.diff.length && !checked.entity) return base;
+	if (!checked.diff.length && !checked.entity && !checked.sitePages && !checked.editory) return base;
 	const screenId = plan.request.screenId ?? null;
 	const baseRevision = plan.request.expectedRevision;
 	// baseHash: the blocks the proposal touches must still be what the turn read; a hand edit during the run is never overwritten.

@@ -29,7 +29,10 @@ const SYSTEM_COMMON = [
 
 const CMS_BUILD_RULE = "- Multi-page CMS & Forms (ext.entity): when the author asks for a multi-page site, CMS, blog, shop, routes, navigation, or a contact/lead form, include the optional `entity` field in write_page (alongside page/patch, or alone for CMS-only edits). Use `{ attachStarterCms: true }` to attach the 14-collection fastygo/laravel-starter CMS preset (posts, products, pages, leads, etc.), and pass `siteGraph` ({ schemaVersion: 1, homePath: \"/\", routes: [{ path, pageSlug, title, kind: \"static\"|\"collection-list\"|\"collection-detail\", collection?, slugParam?, parentPath? }], navigation: [{ label, path }] }) and/or `mutations` ({ contactForm: { kind: \"lead-form-simple\", collection: \"leads\", endpoint: \"/contact\", honeypotField?, submitLabel, successMessage, fields: [{ name, label, inputType, required? }] } }). Omit `entity` on visual-only edits so existing CMS routes and forms stay untouched. Every `entity` write is checked by the Entity Gate; fix any /entity/* issues it reports.";
 
+const MULTI_PAGE_CMS_RULE = "- Multi-page CMS & rich content (CRITICAL when cms.siteGraph is present): when the author asks to fill other sections/pages or create blog posts, you MUST use write_page with: (1) sitePages: { \"/about\": { version: 2, title, slug, locale, seo, blocks }, \"/posts\": ..., \"/products\": ..., \"/contact\": ... } for every other route in cms.siteGraph.routes (do NOT cram other routes onto the home page alone); (2) editory: { \"/posts/<slug-1>\": \"---\\ntitle: ...\\ndescription: ...\\nslug: <slug-1>\\n---\\n\\n## ...\", \"/posts/<slug-2>\": ..., \"/posts/<slug-3>\": ... } for every requested blog post or longread article; (3) entity.siteGraph where every navigation item MUST use { \"label\", \"path\" } (NEVER \"href\" or \"url\") and every concrete post route uses kind \"static\" (only dynamic :slug templates use \"collection-detail\").";
+
 export const SYSTEM_BUILD = `${SYSTEM_COMMON}
+${MULTI_PAGE_CMS_RULE}
 ${CMS_BUILD_RULE}\n- Build: every step is a tool call. Read with the catalog tools, then change the page with write_page: the whole document goes into the call, never into the text. The turn ends when write_page is accepted. If the request needs no change, write the current page back unchanged.`;
 
 export const SYSTEM_ASK = `${SYSTEM_COMMON}\n- Ask: a read-only conversation about the page, the catalog and taste (palette, type, brand). You have no write tool and you cannot apply a theme, a Brand Skin or a page change. Never say that changes were applied, saved, or made on the page or the skin: they were not. When the author wants a page change, describe it briefly and say that Build makes it (the author applies the proposal). When they want a brand style, palette, fonts or a theme, describe it and say that Design makes it (the author can send your description to Design). If they ask you to apply something, do not pretend you did: point them to Build or Design.`;
@@ -71,6 +74,9 @@ export function userPrompt(ctx: TurnContext, problems: ReturnType<typeof renderP
 		page: pageView(ctx.page),
 		...(problems.length ? { renderProblems: problems, renderProblemsNote: "These blocks throw or show nothing in the preview now. Fix them with write_page (the prop at each path), or replace the block." } : {}),
 		...(ctx.scopeBlockIds?.length ? { scope: { blockIds: ctx.scopeBlockIds } } : {}),
+		...(ctx.activeRoute ? { activeRoute: ctx.activeRoute } : {}),
+		...(ctx.sitePages && Object.keys(ctx.sitePages).length ? { existingRoutePages: Object.keys(ctx.sitePages) } : {}),
+		...(ctx.editory && Object.keys(ctx.editory).length ? { existingEditoryRoutes: Object.keys(ctx.editory) } : {}),
 		...(summarizeEntityForPrompt(ctx.entity) ? { cms: summarizeEntityForPrompt(ctx.entity) } : {}),
 		propsOfBlocksOnPage: outlines,
 		itemIndex: itemIndex()

@@ -6,7 +6,9 @@
 import { staleBlocks } from "@buildytech/chat-agent";
 import { t } from "../../../lib/i18n/dictionary";
 import { getLastAppliedPage } from "../../../lib/page-store";
-import { applyPending, discardPending, setProjectEntityExtension } from "../../../lib/project/store.svelte.ts";
+import { addSiteRoute, readEditableEntityExt } from "../../../lib/entity/cms-store.ts";
+import { getActiveRoute, normalizeRoutePath, readStoredRoutePages, routeSlug, setRouteMarkdown } from "../../../lib/entity/site-pages.svelte.ts";
+import { applyPending, discardPending, getSelectedProject, setProjectEntityExtension, setProjectPagesExtension } from "../../../lib/project/store.svelte.ts";
 import { commitSession, getSelectedSession, run } from "./chat.svelte.ts";
 import { isPendingProposal, markPendingProposals } from "./proposals";
 import { nowIso } from "./turn";
@@ -27,8 +29,30 @@ export function applyProposal(): boolean {
 	}
 	const pendingBefore = [...(getSelectedSession()?.messages ?? [])].reverse().find((m) => m.mode !== "ask" && m.proposal && isPendingProposal(m.proposal));
 	if (!applyPending()) return false;
+	let nextEntity = pendingBefore?.proposal?.entity ? JSON.parse(JSON.stringify(pendingBefore.proposal.entity)) : readEditableEntityExt(getSelectedProject()?.ext?.entity);
 	if (pendingBefore?.proposal?.entity) {
-		setProjectEntityExtension(JSON.parse(JSON.stringify(pendingBefore.proposal.entity)));
+		setProjectEntityExtension(nextEntity);
+	}
+	const activePage = getLastAppliedPage();
+	if (activePage || pendingBefore?.proposal?.sitePages) {
+		const mergedPages: Record<string, unknown> = { ...readStoredRoutePages(getSelectedProject()) };
+		if (activePage) mergedPages[normalizeRoutePath(getActiveRoute())] = activePage;
+		if (pendingBefore?.proposal?.sitePages) {
+			for (const [rp, pg] of Object.entries(pendingBefore.proposal.sitePages)) {
+				mergedPages[normalizeRoutePath(rp)] = JSON.parse(JSON.stringify(pg));
+			}
+		}
+		setProjectPagesExtension(mergedPages);
+	}
+	if (pendingBefore?.proposal?.editory) {
+		for (const [rp, md] of Object.entries(pendingBefore.proposal.editory)) {
+			const norm = normalizeRoutePath(rp);
+			setRouteMarkdown(norm, md);
+			if (nextEntity && !nextEntity.siteGraph?.routes.some((r: { path: string }) => normalizeRoutePath(r.path) === norm)) {
+				nextEntity = addSiteRoute(nextEntity, { path: norm, pageSlug: routeSlug(norm), title: routeSlug(norm), kind: "static" }, false);
+			}
+		}
+		if (nextEntity) setProjectEntityExtension(nextEntity);
 	}
 	// Re-read: the project got its page id, revision and history entry; the chat marks its latest Build proposal applied.
 	const session = getSelectedSession();

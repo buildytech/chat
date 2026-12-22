@@ -174,6 +174,9 @@ type ChatRunRequest = {
 	today?: { date: string; timeZone: string };
 	/** Optional Entity v3 / Site Graph / Forms project extension (ADR 0075). */
 	entity?: EntityProjectExtension;
+	activeRoute?: string;
+	sitePages?: Record<string, PageV2>;
+	editory?: Record<string, string>;
 };
 
 const TODAY_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -212,7 +215,7 @@ export function mapChatRunRequest(
 		conversation?: unknown;
 		cacheKey?: unknown;
 		today?: unknown;
-		entity?: unknown;
+		entity?: unknown; activeRoute?: unknown; sitePages?: unknown; editory?: unknown;
 	},
 	opts: { discoveredChatIds?: string[] | null; allowUnlistedTrial?: boolean } = {}
 ): { ok: true; request: ChatRunRequest } | ModelResolveError {
@@ -242,9 +245,31 @@ export function mapChatRunRequest(
 				: [],
 			...(typeof body.cacheKey === "string" && CACHE_KEY.test(body.cacheKey) ? { cacheKey: body.cacheKey } : {}),
 			...(parseToday(body.today) ? { today: parseToday(body.today) } : {}),
-			...(parseEntityExtension(body.entity) ? { entity: parseEntityExtension(body.entity) } : {})
+			...(parseEntityExtension(body.entity) ? { entity: parseEntityExtension(body.entity) } : {}),
+			...(typeof body.activeRoute === "string" && body.activeRoute.trim() ? { activeRoute: body.activeRoute.trim() } : {}),
+			...(parsePageMap(body.sitePages) ? { sitePages: parsePageMap(body.sitePages) } : {}),
+			...(parseStringMap(body.editory) ? { editory: parseStringMap(body.editory) } : {})
 		}
 	};
 }
 
 const CACHE_KEY = /^[A-Za-z0-9:_-]{1,80}$/;
+
+function parsePageMap(raw: unknown): Record<string, PageV2> | undefined {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+	const out: Record<string, PageV2> = {};
+	for (const [k, v] of Object.entries(raw)) {
+		const p = parsePageDoc(v);
+		if (p) out[k] = p;
+	}
+	return Object.keys(out).length ? out : undefined;
+}
+
+function parseStringMap(raw: unknown): Record<string, string> | undefined {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+	const out: Record<string, string> = {};
+	for (const [k, v] of Object.entries(raw)) {
+		if (typeof v === "string") out[k] = v;
+	}
+	return Object.keys(out).length ? out : undefined;
+}

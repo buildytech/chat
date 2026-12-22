@@ -3,7 +3,8 @@
  * Preserves existing project.ext.entity on visual-only writes and fails closed on any gate issue so
  * the Build mode repair loop can fix invalid routes, navigation, or mutation fields.
  */
-import type { DocIssue } from "@buildytech/builder-core";
+import { emptyPage, writeInputFromModel, writePage, type DocIssue } from "@buildytech/builder-core";
+import type { PageV2 } from "@buildytech/page-contract";
 import {
 	entityExtensionIssues,
 	entityFingerprintV3,
@@ -103,6 +104,100 @@ export type EntityWriteResult =
  *   merges onto `current` (or the Laravel Starter preset when none is attached yet).
  * - Full `EntityProjectExtension`: validated directly.
  */
+function slugFromPath(path: string): string {
+	if (path === "/") return "home";
+	if (path.includes(":")) {
+		const base = path.split("/").filter((s) => s && !s.startsWith(":")).pop() ?? "item";
+		return base.replace(/s$/, "") + "-detail";
+	}
+	return path.replace(/^\//, "").replace(/[^a-zA-Z0-9-]+/g, "-").replace(/^-+|-+$/g, "") || "page";
+}
+
+function normPath(raw: string): string {
+	const trimmed = raw.trim().replace(/^https?:\/\/[^/]+/i, "").split(/[?#]/)[0] ?? "";
+	if (!trimmed) return "";
+	if (trimmed === "/") return "/";
+	const withSlash = trimmed.startsWith("/") ? trimmed : "/" + trimmed;
+	return withSlash.replace(/\/+$/, "") || "/";
+}
+
+const LABEL_PATH_HINTS: Record<string, string> = {
+	home: "/", main: "/",
+	about: "/about",
+	blog: "/posts", posts: "/posts", news: "/posts",
+	shop: "/products", products: "/products", catalog: "/products",
+	contact: "/contact", contacts: "/contact"
+};
+
+function normalizeSiteGraphInPlace(raw: unknown): void {
+	if (!isRecord(raw)) return;
+	if (raw.schemaVersion === undefined) raw.schemaVersion = 1;
+	if (typeof raw.homePath !== "string" || !raw.homePath.trim()) raw.homePath = "/";
+	else raw.homePath = normPath(raw.homePath);
+
+	const routeByTitle = new Map<string, string>();
+	const routePaths = new Set<string>();
+	if (Array.isArray(raw.routes)) {
+		for (const item of raw.routes) {
+			if (!isRecord(item)) continue;
+			for (const alias of ["href", "url", "to"] as const) {
+				if ((typeof item.path !== "string" || !item.path.trim()) && typeof item[alias] === "string" && item[alias].trim()) {
+					item.path = item[alias];
+				}
+				delete item[alias];
+			}
+			if (typeof item.path === "string" && item.path.trim()) item.path = normPath(item.path);
+			for (const alias of ["label", "name"] as const) {
+				if ((typeof item.title !== "string" || !item.title.trim()) && typeof item[alias] === "string" && item[alias].trim()) {
+					item.title = item[alias];
+				}
+				delete item[alias];
+			}
+			delete item.inNav;
+			if ((typeof item.pageSlug !== "string" || !item.pageSlug.trim()) && typeof item.path === "string" && item.path) {
+				item.pageSlug = slugFromPath(item.path);
+			}
+			if (item.kind === undefined) item.kind = "static";
+			if (item.kind === "collection-detail" && typeof item.path === "string" && !item.path.includes(":")) {
+				item.kind = "static";
+				delete item.slugParam;
+				delete item.collection;
+			} else if (item.kind === "collection-detail" && typeof item.path === "string" && item.path.includes(":slug") && !item.slugParam) {
+				item.slugParam = "slug";
+			}
+			if (typeof item.path === "string" && item.path) {
+				routePaths.add(item.path);
+				if (typeof item.title === "string" && item.title.trim()) {
+					routeByTitle.set(item.title.trim().toLowerCase(), item.path);
+				}
+			}
+		}
+	}
+
+	if (Array.isArray(raw.navigation)) {
+		for (const nav of raw.navigation) {
+			if (!isRecord(nav)) continue;
+			for (const alias of ["href", "url", "to"] as const) {
+				if ((typeof nav.path !== "string" || !nav.path.trim()) && typeof nav[alias] === "string" && nav[alias].trim()) {
+					nav.path = nav[alias];
+				}
+				delete nav[alias];
+			}
+			for (const alias of ["title", "name"] as const) {
+				if ((typeof nav.label !== "string" || !nav.label.trim()) && typeof nav[alias] === "string" && nav[alias].trim()) {
+					nav.label = nav[alias];
+				}
+				delete nav[alias];
+			}
+			if ((typeof nav.path !== "string" || !nav.path.trim()) && typeof nav.label === "string" && nav.label.trim()) {
+				const key = nav.label.trim().toLowerCase();
+				const matched = routeByTitle.get(key) ?? (LABEL_PATH_HINTS[key] && routePaths.has(LABEL_PATH_HINTS[key]) ? LABEL_PATH_HINTS[key] : undefined);
+				if (matched) nav.path = matched;
+			}
+			if (typeof nav.path === "string" && nav.path.trim()) nav.path = normPath(nav.path);
+		}
+	}
+}
 export function applyEntityWrite(
 	current: EntityProjectExtension | null | undefined,
 	rawPatch: unknown,
@@ -130,6 +225,7 @@ export function applyEntityWrite(
 		}
 	}
 
+	normalizeSiteGraphInPlace(candidate.siteGraph);
 	const gateIssues = entityExtensionIssues(candidate);
 	if (gateIssues.length > 0) {
 		return {
@@ -137,7 +233,7 @@ export function applyEntityWrite(
 			issues: gateIssues.map((issue) => ({
 				path: `/entity${issue.path}`,
 				code: issue.code,
-				expected: issue.message
+				expected: issue.path.includes("/navigation/") ? `${issue.message}. Navigation items MUST be { "label": "...", "path": "/..." } using "path" (NOT "href" or "url"), matching a route in siteGraph.routes.` : issue.message
 			}))
 		};
 	}
@@ -145,4 +241,58 @@ export function applyEntityWrite(
 	const valid: EntityProjectExtension = JSON.parse(JSON.stringify(candidate));
 	if (!valid.fingerprint) valid.fingerprint = entityFingerprintV3(valid.model);
 	return { ok: true, entity: valid, changed: true };
+}
+
+type SitePagesWriteResult =
+	| { ok: true; sitePages: Record<string, PageV2> | undefined }
+	| { ok: false; issues: DocIssue[] };
+
+/** Validate optional write_page `sitePages` map: each route page goes through the same writePage gate. */
+export function applySitePagesWrite(
+	raw: unknown,
+	defaultLocale = "en",
+	options: { now?: string } = {}
+): SitePagesWriteResult {
+	if (raw === undefined) return { ok: true, sitePages: undefined };
+	if (!isRecord(raw)) {
+		return { ok: false, issues: [{ path: "/sitePages", code: "invalid_site_pages", expected: "an object mapping route paths (e.g. \"/about\", \"/contact\") to PageV2 documents", got: typeof raw }] };
+	}
+	const out: Record<string, PageV2> = {};
+	for (const [rawRoute, rawPage] of Object.entries(raw)) {
+		const route = normPath(rawRoute);
+		if (!route) return { ok: false, issues: [{ path: "/sitePages/" + rawRoute, code: "invalid_route", expected: "non-empty route path starting with /" }] };
+		const slug = slugFromPath(route);
+		const base = emptyPage({ title: slug, locale: defaultLocale, id: "page-" + slug });
+		const written = writePage(base, writeInputFromModel(base, { page: rawPage }), options);
+		if (!written.ok) {
+			return {
+				ok: false,
+				issues: written.issues.map((issue) => ({ ...issue, path: `/sitePages${route}${issue.path}` }))
+			};
+		}
+		out[route] = { ...written.page, slug };
+	}
+	return { ok: true, sitePages: Object.keys(out).length ? out : undefined };
+}
+
+type EditoryWriteResult =
+	| { ok: true; editory: Record<string, string> | undefined }
+	| { ok: false; issues: DocIssue[] };
+
+/** Validate optional write_page `editory` map of route path -> Markdown + YAML frontmatter. */
+export function applyEditoryWrite(raw: unknown): EditoryWriteResult {
+	if (raw === undefined) return { ok: true, editory: undefined };
+	if (!isRecord(raw)) {
+		return { ok: false, issues: [{ path: "/editory", code: "invalid_editory", expected: "an object mapping route paths (e.g. \"/posts/first-post\") to Markdown strings", got: typeof raw }] };
+	}
+	const out: Record<string, string> = {};
+	for (const [rawRoute, val] of Object.entries(raw)) {
+		const route = normPath(rawRoute);
+		if (!route) return { ok: false, issues: [{ path: "/editory/" + rawRoute, code: "invalid_route", expected: "non-empty route path starting with /" }] };
+		if (typeof val !== "string" || !val.trim()) {
+			return { ok: false, issues: [{ path: `/editory${route}`, code: "invalid_markdown", expected: "non-empty Markdown string", got: typeof val }] };
+		}
+		out[route] = val;
+	}
+	return { ok: true, editory: Object.keys(out).length ? out : undefined };
 }

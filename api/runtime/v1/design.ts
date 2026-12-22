@@ -20741,6 +20741,18 @@ __def("packages/chat-agent/src/agent/agent-tools.v1.json", function (exports) {
 						"type": "object",
 						"description": "Optional CMS Site Graph & Forms update (ext.entity). Omit on visual-only edits to preserve the existing CMS. Pass { attachStarterCms: true, siteGraph?, mutations? } to attach the 14-collection Laravel Starter CMS preset and/or update multi-page routes, navigation, and lead-form-simple mutations (gated by Entity Gate).",
 						"additionalProperties": true
+					},
+					"sitePages": {
+						"type": "object",
+						"description": "Optional map of additional route pages keyed by route path (e.g. \"/about\", \"/posts\", \"/products\", \"/contact\"). Each value is a full PageV2 document { title, slug, locale, seo, blocks } validated by the same catalog/props gate as page.",
+						"additionalProperties": true
+					},
+					"editory": {
+						"type": "object",
+						"description": "Optional map of per-route Markdown + YAML frontmatter documents keyed by route path (e.g. \"/about\", \"/posts/first-post\", \"/posts/second-post\", \"/posts/third-post\"). Use this to author blog posts and rich editorial copy.",
+						"additionalProperties": {
+							"type": "string"
+						}
 					}
 				}
 			}
@@ -22999,6 +23011,7 @@ __def("packages/chat-agent/src/agent/starter-cms.entity.json", function (exports
 });
 
 __def("packages/chat-agent/src/agent/entity-write.ts", function (exports) {
+const { emptyPage, writeInputFromModel, writePage } = __req("packages/builder-core/src/index.ts");
 const { entityExtensionIssues, entityFingerprintV3 } = __req("packages/page-contract/src/entity.ts");
 const starterCmsJson = __req("packages/chat-agent/src/agent/starter-cms.entity.json").default;
 const STARTER_MODEL: EntityModelV3 = JSON.parse(JSON.stringify(starterCmsJson));
@@ -23079,6 +23092,100 @@ function summarizeEntityForPrompt(entity: EntityProjectExtension | null | undefi
 	};
 }
 
+function slugFromPath(path: string): string {
+	if (path === "/") return "home";
+	if (path.includes(":")) {
+		const base = path.split("/").filter((s) => s && !s.startsWith(":")).pop() ?? "item";
+		return base.replace(/s$/, "") + "-detail";
+	}
+	return path.replace(/^\//, "").replace(/[^a-zA-Z0-9-]+/g, "-").replace(/^-+|-+$/g, "") || "page";
+}
+
+function normPath(raw: string): string {
+	const trimmed = raw.trim().replace(/^https?:\/\/[^/]+/i, "").split(/[?#]/)[0] ?? "";
+	if (!trimmed) return "";
+	if (trimmed === "/") return "/";
+	const withSlash = trimmed.startsWith("/") ? trimmed : "/" + trimmed;
+	return withSlash.replace(/\/+$/, "") || "/";
+}
+
+const LABEL_PATH_HINTS: Record<string, string> = {
+	home: "/", main: "/",
+	about: "/about",
+	blog: "/posts", posts: "/posts", news: "/posts",
+	shop: "/products", products: "/products", catalog: "/products",
+	contact: "/contact", contacts: "/contact"
+};
+
+function normalizeSiteGraphInPlace(raw: unknown): void {
+	if (!isRecord(raw)) return;
+	if (raw.schemaVersion === undefined) raw.schemaVersion = 1;
+	if (typeof raw.homePath !== "string" || !raw.homePath.trim()) raw.homePath = "/";
+	else raw.homePath = normPath(raw.homePath);
+
+	const routeByTitle = new Map<string, string>();
+	const routePaths = new Set<string>();
+	if (Array.isArray(raw.routes)) {
+		for (const item of raw.routes) {
+			if (!isRecord(item)) continue;
+			for (const alias of ["href", "url", "to"] as const) {
+				if ((typeof item.path !== "string" || !item.path.trim()) && typeof item[alias] === "string" && item[alias].trim()) {
+					item.path = item[alias];
+				}
+				delete item[alias];
+			}
+			if (typeof item.path === "string" && item.path.trim()) item.path = normPath(item.path);
+			for (const alias of ["label", "name"] as const) {
+				if ((typeof item.title !== "string" || !item.title.trim()) && typeof item[alias] === "string" && item[alias].trim()) {
+					item.title = item[alias];
+				}
+				delete item[alias];
+			}
+			delete item.inNav;
+			if ((typeof item.pageSlug !== "string" || !item.pageSlug.trim()) && typeof item.path === "string" && item.path) {
+				item.pageSlug = slugFromPath(item.path);
+			}
+			if (item.kind === undefined) item.kind = "static";
+			if (item.kind === "collection-detail" && typeof item.path === "string" && !item.path.includes(":")) {
+				item.kind = "static";
+				delete item.slugParam;
+				delete item.collection;
+			} else if (item.kind === "collection-detail" && typeof item.path === "string" && item.path.includes(":slug") && !item.slugParam) {
+				item.slugParam = "slug";
+			}
+			if (typeof item.path === "string" && item.path) {
+				routePaths.add(item.path);
+				if (typeof item.title === "string" && item.title.trim()) {
+					routeByTitle.set(item.title.trim().toLowerCase(), item.path);
+				}
+			}
+		}
+	}
+
+	if (Array.isArray(raw.navigation)) {
+		for (const nav of raw.navigation) {
+			if (!isRecord(nav)) continue;
+			for (const alias of ["href", "url", "to"] as const) {
+				if ((typeof nav.path !== "string" || !nav.path.trim()) && typeof nav[alias] === "string" && nav[alias].trim()) {
+					nav.path = nav[alias];
+				}
+				delete nav[alias];
+			}
+			for (const alias of ["title", "name"] as const) {
+				if ((typeof nav.label !== "string" || !nav.label.trim()) && typeof nav[alias] === "string" && nav[alias].trim()) {
+					nav.label = nav[alias];
+				}
+				delete nav[alias];
+			}
+			if ((typeof nav.path !== "string" || !nav.path.trim()) && typeof nav.label === "string" && nav.label.trim()) {
+				const key = nav.label.trim().toLowerCase();
+				const matched = routeByTitle.get(key) ?? (LABEL_PATH_HINTS[key] && routePaths.has(LABEL_PATH_HINTS[key]) ? LABEL_PATH_HINTS[key] : undefined);
+				if (matched) nav.path = matched;
+			}
+			if (typeof nav.path === "string" && nav.path.trim()) nav.path = normPath(nav.path);
+		}
+	}
+}
 function applyEntityWrite(
 	current: EntityProjectExtension | null | undefined,
 	rawPatch: unknown,
@@ -23106,6 +23213,7 @@ function applyEntityWrite(
 		}
 	}
 
+	normalizeSiteGraphInPlace(candidate.siteGraph);
 	const gateIssues = entityExtensionIssues(candidate);
 	if (gateIssues.length > 0) {
 		return {
@@ -23113,7 +23221,7 @@ function applyEntityWrite(
 			issues: gateIssues.map((issue) => ({
 				path: `/entity${issue.path}`,
 				code: issue.code,
-				expected: issue.message
+				expected: issue.path.includes("/navigation/") ? `${issue.message}. Navigation items MUST be { "label": "...", "path": "/..." } using "path" (NOT "href" or "url"), matching a route in siteGraph.routes.` : issue.message
 			}))
 		};
 	}
@@ -23123,15 +23231,71 @@ function applyEntityWrite(
 	return { ok: true, entity: valid, changed: true };
 }
 
+type SitePagesWriteResult =
+	| { ok: true; sitePages: Record<string, PageV2> | undefined }
+	| { ok: false; issues: DocIssue[] };
+
+/** Validate optional write_page `sitePages` map: each route page goes through the same writePage gate. */
+function applySitePagesWrite(
+	raw: unknown,
+	defaultLocale = "en",
+	options: { now?: string } = {}
+): SitePagesWriteResult {
+	if (raw === undefined) return { ok: true, sitePages: undefined };
+	if (!isRecord(raw)) {
+		return { ok: false, issues: [{ path: "/sitePages", code: "invalid_site_pages", expected: "an object mapping route paths (e.g. \"/about\", \"/contact\") to PageV2 documents", got: typeof raw }] };
+	}
+	const out: Record<string, PageV2> = {};
+	for (const [rawRoute, rawPage] of Object.entries(raw)) {
+		const route = normPath(rawRoute);
+		if (!route) return { ok: false, issues: [{ path: "/sitePages/" + rawRoute, code: "invalid_route", expected: "non-empty route path starting with /" }] };
+		const slug = slugFromPath(route);
+		const base = emptyPage({ title: slug, locale: defaultLocale, id: "page-" + slug });
+		const written = writePage(base, writeInputFromModel(base, { page: rawPage }), options);
+		if (!written.ok) {
+			return {
+				ok: false,
+				issues: written.issues.map((issue) => ({ ...issue, path: `/sitePages${route}${issue.path}` }))
+			};
+		}
+		out[route] = { ...written.page, slug };
+	}
+	return { ok: true, sitePages: Object.keys(out).length ? out : undefined };
+}
+
+type EditoryWriteResult =
+	| { ok: true; editory: Record<string, string> | undefined }
+	| { ok: false; issues: DocIssue[] };
+
+/** Validate optional write_page `editory` map of route path -> Markdown + YAML frontmatter. */
+function applyEditoryWrite(raw: unknown): EditoryWriteResult {
+	if (raw === undefined) return { ok: true, editory: undefined };
+	if (!isRecord(raw)) {
+		return { ok: false, issues: [{ path: "/editory", code: "invalid_editory", expected: "an object mapping route paths (e.g. \"/posts/first-post\") to Markdown strings", got: typeof raw }] };
+	}
+	const out: Record<string, string> = {};
+	for (const [rawRoute, val] of Object.entries(raw)) {
+		const route = normPath(rawRoute);
+		if (!route) return { ok: false, issues: [{ path: "/editory/" + rawRoute, code: "invalid_route", expected: "non-empty route path starting with /" }] };
+		if (typeof val !== "string" || !val.trim()) {
+			return { ok: false, issues: [{ path: `/editory${route}`, code: "invalid_markdown", expected: "non-empty Markdown string", got: typeof val }] };
+		}
+		out[route] = val;
+	}
+	return { ok: true, editory: Object.keys(out).length ? out : undefined };
+}
+
 exports["buildStarterCmsExtension"] = buildStarterCmsExtension;
 exports["parseEntityExtension"] = parseEntityExtension;
 exports["summarizeEntityForPrompt"] = summarizeEntityForPrompt;
 exports["applyEntityWrite"] = applyEntityWrite;
+exports["applySitePagesWrite"] = applySitePagesWrite;
+exports["applyEditoryWrite"] = applyEditoryWrite;
 
 });
 
 __def("packages/chat-agent/src/agent/turn.ts", function (exports) {
-const { applyEntityWrite } = __req("packages/chat-agent/src/agent/entity-write.ts");
+const { applyEditoryWrite, applyEntityWrite, applySitePagesWrite } = __req("packages/chat-agent/src/agent/entity-write.ts");
 const { diffPages } = __req("packages/builder-core/src/index.ts");
 const { writeInputFromModel, writePage } = __req("packages/builder-core/src/index.ts");
 const { blankRequired } = __req("packages/builder-core/src/index.ts");
@@ -23214,6 +23378,16 @@ function runWriteTool(
 			issues: entityRes.issues
 		};
 	}
+	const sitePagesRes = applySitePagesWrite(args.sitePages, written.page.locale || "en", options);
+	if (!sitePagesRes.ok) {
+		const first = sitePagesRes.issues[0]!;
+		return { ok: false, code: "write_invalid", message: `Additional route page rejected: ${sitePagesRes.issues.length} issue(s), first at ${first.path} (${first.code}). Fix the listed paths and call write_page again.`, issues: sitePagesRes.issues };
+	}
+	const editoryRes = applyEditoryWrite(args.editory);
+	if (!editoryRes.ok) {
+		const first = editoryRes.issues[0]!;
+		return { ok: false, code: "write_invalid", message: `Editory content rejected: ${editoryRes.issues.length} issue(s), first at ${first.path} (${first.code}). Fix the listed paths and call write_page again.`, issues: editoryRes.issues };
+	}
 	const shown = ctx.shownPage ?? ctx.page;
 	const diff = diffPages(shown, written.page);
 	const against = diffPages(ctx.page, written.page);
@@ -23221,7 +23395,7 @@ function runWriteTool(
 	if (issues.length) {
 		return { ok: false, code: "write_invalid", message: `The page was not written: ${issues.length} problem${issues.length > 1 ? "s" : ""}, first at ${issues[0]!.path} (${issues[0]!.code}). Nothing changed; fix the listed paths and call write_page again.`, issues };
 	}
-	const proposal: PageProposal = { page: written.page, diff, baseRevision: ctx.expectedRevision, warnings: written.warnings, ...(entityRes.changed && entityRes.entity ? { entity: entityRes.entity } : {}) };
+	const proposal: PageProposal = { page: written.page, diff, baseRevision: ctx.expectedRevision, warnings: written.warnings, ...(entityRes.changed && entityRes.entity ? { entity: entityRes.entity } : {}), ...(sitePagesRes.sitePages ? { sitePages: sitePagesRes.sitePages } : {}), ...(editoryRes.editory ? { editory: editoryRes.editory } : {}) };
 	const touched = new Set(diff.filter((entry) => entry.scope === "block" && entry.change !== "removed" && entry.change !== "moved" && entry.id).map((entry) => entry.id!));
 	const empty = written.page.blocks.filter((block) => touched.has(block.id)).flatMap((block) => {
 		const paths = blankRequired(block, 4);
@@ -23233,7 +23407,7 @@ function runWriteTool(
 		proposal,
 		payload: {
 			ok: true,
-			changed: diff.length > 0 || entityRes.changed,
+			changed: diff.length > 0 || entityRes.changed || Boolean(sitePagesRes.sitePages) || Boolean(editoryRes.editory),
 			...(entityRes.changed ? { entityChanged: true } : {}),
 			blocks: written.page.blocks.map((block) => ({ id: block.id, item: block.item, variant: block.variant ?? null })),
 			diff: diff.map((entry) => ({ change: entry.change, ...(entry.id ? { id: entry.id } : { page: true }), ...(entry.paths ? { paths: entry.paths.slice(0, 8) } : {}) })),
@@ -23575,7 +23749,10 @@ const SYSTEM_COMMON = [
 
 const CMS_BUILD_RULE = "- Multi-page CMS & Forms (ext.entity): when the author asks for a multi-page site, CMS, blog, shop, routes, navigation, or a contact/lead form, include the optional `entity` field in write_page (alongside page/patch, or alone for CMS-only edits). Use `{ attachStarterCms: true }` to attach the 14-collection fastygo/laravel-starter CMS preset (posts, products, pages, leads, etc.), and pass `siteGraph` ({ schemaVersion: 1, homePath: \"/\", routes: [{ path, pageSlug, title, kind: \"static\"|\"collection-list\"|\"collection-detail\", collection?, slugParam?, parentPath? }], navigation: [{ label, path }] }) and/or `mutations` ({ contactForm: { kind: \"lead-form-simple\", collection: \"leads\", endpoint: \"/contact\", honeypotField?, submitLabel, successMessage, fields: [{ name, label, inputType, required? }] } }). Omit `entity` on visual-only edits so existing CMS routes and forms stay untouched. Every `entity` write is checked by the Entity Gate; fix any /entity/* issues it reports.";
 
+const MULTI_PAGE_CMS_RULE = "- Multi-page CMS & rich content (CRITICAL when cms.siteGraph is present): when the author asks to fill other sections/pages or create blog posts, you MUST use write_page with: (1) sitePages: { \"/about\": { version: 2, title, slug, locale, seo, blocks }, \"/posts\": ..., \"/products\": ..., \"/contact\": ... } for every other route in cms.siteGraph.routes (do NOT cram other routes onto the home page alone); (2) editory: { \"/posts/<slug-1>\": \"---\\ntitle: ...\\ndescription: ...\\nslug: <slug-1>\\n---\\n\\n## ...\", \"/posts/<slug-2>\": ..., \"/posts/<slug-3>\": ... } for every requested blog post or longread article; (3) entity.siteGraph where every navigation item MUST use { \"label\", \"path\" } (NEVER \"href\" or \"url\") and every concrete post route uses kind \"static\" (only dynamic :slug templates use \"collection-detail\").";
+
 const SYSTEM_BUILD = `${SYSTEM_COMMON}
+${MULTI_PAGE_CMS_RULE}
 ${CMS_BUILD_RULE}\n- Build: every step is a tool call. Read with the catalog tools, then change the page with write_page: the whole document goes into the call, never into the text. The turn ends when write_page is accepted. If the request needs no change, write the current page back unchanged.`;
 
 const SYSTEM_ASK = `${SYSTEM_COMMON}\n- Ask: a read-only conversation about the page, the catalog and taste (palette, type, brand). You have no write tool and you cannot apply a theme, a Brand Skin or a page change. Never say that changes were applied, saved, or made on the page or the skin: they were not. When the author wants a page change, describe it briefly and say that Build makes it (the author applies the proposal). When they want a brand style, palette, fonts or a theme, describe it and say that Design makes it (the author can send your description to Design). If they ask you to apply something, do not pretend you did: point them to Build or Design.`;
@@ -23617,6 +23794,9 @@ function userPrompt(ctx: TurnContext, problems: ReturnType<typeof renderProblems
 		page: pageView(ctx.page),
 		...(problems.length ? { renderProblems: problems, renderProblemsNote: "These blocks throw or show nothing in the preview now. Fix them with write_page (the prop at each path), or replace the block." } : {}),
 		...(ctx.scopeBlockIds?.length ? { scope: { blockIds: ctx.scopeBlockIds } } : {}),
+		...(ctx.activeRoute ? { activeRoute: ctx.activeRoute } : {}),
+		...(ctx.sitePages && Object.keys(ctx.sitePages).length ? { existingRoutePages: Object.keys(ctx.sitePages) } : {}),
+		...(ctx.editory && Object.keys(ctx.editory).length ? { existingEditoryRoutes: Object.keys(ctx.editory) } : {}),
 		...(summarizeEntityForPrompt(ctx.entity) ? { cms: summarizeEntityForPrompt(ctx.entity) } : {}),
 		propsOfBlocksOnPage: outlines,
 		itemIndex: itemIndex()
@@ -24613,6 +24793,9 @@ type ChatRunRequest = {
 	today?: { date: string; timeZone: string };
 	/** Optional Entity v3 / Site Graph / Forms project extension (ADR 0075). */
 	entity?: EntityProjectExtension;
+	activeRoute?: string;
+	sitePages?: Record<string, PageV2>;
+	editory?: Record<string, string>;
 };
 
 const TODAY_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -24651,7 +24834,7 @@ function mapChatRunRequest(
 		conversation?: unknown;
 		cacheKey?: unknown;
 		today?: unknown;
-		entity?: unknown;
+		entity?: unknown; activeRoute?: unknown; sitePages?: unknown; editory?: unknown;
 	},
 	opts: { discoveredChatIds?: string[] | null; allowUnlistedTrial?: boolean } = {}
 ): { ok: true; request: ChatRunRequest } | ModelResolveError {
@@ -24681,12 +24864,34 @@ function mapChatRunRequest(
 				: [],
 			...(typeof body.cacheKey === "string" && CACHE_KEY.test(body.cacheKey) ? { cacheKey: body.cacheKey } : {}),
 			...(parseToday(body.today) ? { today: parseToday(body.today) } : {}),
-			...(parseEntityExtension(body.entity) ? { entity: parseEntityExtension(body.entity) } : {})
+			...(parseEntityExtension(body.entity) ? { entity: parseEntityExtension(body.entity) } : {}),
+			...(typeof body.activeRoute === "string" && body.activeRoute.trim() ? { activeRoute: body.activeRoute.trim() } : {}),
+			...(parsePageMap(body.sitePages) ? { sitePages: parsePageMap(body.sitePages) } : {}),
+			...(parseStringMap(body.editory) ? { editory: parseStringMap(body.editory) } : {})
 		}
 	};
 }
 
 const CACHE_KEY = /^[A-Za-z0-9:_-]{1,80}$/;
+
+function parsePageMap(raw: unknown): Record<string, PageV2> | undefined {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+	const out: Record<string, PageV2> = {};
+	for (const [k, v] of Object.entries(raw)) {
+		const p = parsePageDoc(v);
+		if (p) out[k] = p;
+	}
+	return Object.keys(out).length ? out : undefined;
+}
+
+function parseStringMap(raw: unknown): Record<string, string> | undefined {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+	const out: Record<string, string> = {};
+	for (const [k, v] of Object.entries(raw)) {
+		if (typeof v === "string") out[k] = v;
+	}
+	return Object.keys(out).length ? out : undefined;
+}
 
 exports["GROK_CHAT_MODELS"] = GROK_CHAT_MODELS;
 exports["modelRunsToolLoop"] = modelRunsToolLoop;
@@ -25142,7 +25347,7 @@ async function runLoop(ctx: TurnContext, options: ExecutionOptions, execution: R
 	let nudged = false;
 	let forceNamed = false;
 	let completionAnnounced = false;
-	const changed = () => Boolean(state.proposal && state.proposal.diff.length > 0);
+	const changed = () => Boolean(state.proposal && (state.proposal.diff.length > 0 || state.proposal.entity || state.proposal.sitePages || state.proposal.editory));
 	execution.recorder.prefix(messages, tools);
 	const request = (toolChoice: Parameters<typeof send>[0]["toolChoice"], phase?: string, completionReason?: string) => send({ messages, tools, toolChoice, nudged, phase, completionReason });
 	let steps = 0;
@@ -25854,7 +26059,10 @@ function turnInput(req: MappedRequest): TurnContext {
 		scopeBlockIds: req.scopeBlockIds,
 		cacheKey: req.cacheKey,
 		...(req.today ? { today: req.today } : {}),
-		...(req.entity ? { entity: req.entity } : {})
+		...(req.entity ? { entity: req.entity } : {}),
+		...(req.activeRoute ? { activeRoute: req.activeRoute } : {}),
+		...(req.sitePages ? { sitePages: req.sitePages } : {}),
+		...(req.editory ? { editory: req.editory } : {})
 	};
 }
 

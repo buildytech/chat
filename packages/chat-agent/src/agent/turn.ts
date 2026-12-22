@@ -5,7 +5,7 @@
  */
 import type { PageV2 } from "@buildytech/page-contract";
 import type { EntityProjectExtension } from "@buildytech/page-contract/entity";
-import { applyEntityWrite } from "./entity-write.ts";
+import { applyEditoryWrite, applyEntityWrite, applySitePagesWrite } from "./entity-write.ts";
 import type { AgentMode } from "./agent-tools.ts";
 import { diffPages, type DiffEntry } from "@buildytech/builder-core";
 import type { DocIssue } from "@buildytech/builder-core";
@@ -31,6 +31,12 @@ export type TurnContext = {
 	today?: { date: string; timeZone: string };
 	/** Current CMS ext.entity (Site Graph + mutations) of the project, when attached (ADR 0075). */
 	entity?: EntityProjectExtension | null;
+	/** Active route path being edited (e.g. "/" or "/contact"). */
+	activeRoute?: string;
+	/** Existing per-route pages stored in project.ext.pages. */
+	sitePages?: Record<string, PageV2>;
+	/** Existing per-route Markdown documents stored in project.ext.editory.pages. */
+	editory?: Record<string, string>;
 };
 
 /** What a turn proposes: the whole next page document and what differs from the page the author sees. */
@@ -41,6 +47,10 @@ export type PageProposal = {
 	warnings: string[];
 	/** Updated CMS ext.entity when this turn modified Site Graph or forms (ADR 0075). */
 	entity?: EntityProjectExtension;
+	/** Additional route pages created or updated in this turn. */
+	sitePages?: Record<string, PageV2>;
+	/** Per-route Markdown + YAML frontmatter documents (e.g. blog posts) authored in this turn. */
+	editory?: Record<string, string>;
 };
 
 /** A turn that answered (Ask, or Build that only talked) and, when the agent wrote the page, its proposal. */
@@ -138,6 +148,16 @@ export function runWriteTool(
 			issues: entityRes.issues
 		};
 	}
+	const sitePagesRes = applySitePagesWrite(args.sitePages, written.page.locale || "en", options);
+	if (!sitePagesRes.ok) {
+		const first = sitePagesRes.issues[0]!;
+		return { ok: false, code: "write_invalid", message: `Additional route page rejected: ${sitePagesRes.issues.length} issue(s), first at ${first.path} (${first.code}). Fix the listed paths and call write_page again.`, issues: sitePagesRes.issues };
+	}
+	const editoryRes = applyEditoryWrite(args.editory);
+	if (!editoryRes.ok) {
+		const first = editoryRes.issues[0]!;
+		return { ok: false, code: "write_invalid", message: `Editory content rejected: ${editoryRes.issues.length} issue(s), first at ${first.path} (${first.code}). Fix the listed paths and call write_page again.`, issues: editoryRes.issues };
+	}
 	const shown = ctx.shownPage ?? ctx.page;
 	const diff = diffPages(shown, written.page);
 	const against = diffPages(ctx.page, written.page);
@@ -145,7 +165,7 @@ export function runWriteTool(
 	if (issues.length) {
 		return { ok: false, code: "write_invalid", message: `The page was not written: ${issues.length} problem${issues.length > 1 ? "s" : ""}, first at ${issues[0]!.path} (${issues[0]!.code}). Nothing changed; fix the listed paths and call write_page again.`, issues };
 	}
-	const proposal: PageProposal = { page: written.page, diff, baseRevision: ctx.expectedRevision, warnings: written.warnings, ...(entityRes.changed && entityRes.entity ? { entity: entityRes.entity } : {}) };
+	const proposal: PageProposal = { page: written.page, diff, baseRevision: ctx.expectedRevision, warnings: written.warnings, ...(entityRes.changed && entityRes.entity ? { entity: entityRes.entity } : {}), ...(sitePagesRes.sitePages ? { sitePages: sitePagesRes.sitePages } : {}), ...(editoryRes.editory ? { editory: editoryRes.editory } : {}) };
 	const touched = new Set(diff.filter((entry) => entry.scope === "block" && entry.change !== "removed" && entry.change !== "moved" && entry.id).map((entry) => entry.id!));
 	const empty = written.page.blocks.filter((block) => touched.has(block.id)).flatMap((block) => {
 		const paths = blankRequired(block, 4);
@@ -157,7 +177,7 @@ export function runWriteTool(
 		proposal,
 		payload: {
 			ok: true,
-			changed: diff.length > 0 || entityRes.changed,
+			changed: diff.length > 0 || entityRes.changed || Boolean(sitePagesRes.sitePages) || Boolean(editoryRes.editory),
 			...(entityRes.changed ? { entityChanged: true } : {}),
 			blocks: written.page.blocks.map((block) => ({ id: block.id, item: block.item, variant: block.variant ?? null })),
 			diff: diff.map((entry) => ({ change: entry.change, ...(entry.id ? { id: entry.id } : { page: true }), ...(entry.paths ? { paths: entry.paths.slice(0, 8) } : {}) })),

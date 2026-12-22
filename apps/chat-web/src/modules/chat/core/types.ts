@@ -1,4 +1,5 @@
 import type { DiffEntry } from "@buildytech/builder-core";
+import type { PageV2 } from "@buildytech/page-contract";
 import type { EntityProjectExtension } from "@buildytech/page-contract/entity";
 import type { AgentMode, RejectedWrite, RunUsage, SessionUsage } from "@buildytech/chat-agent";
 import type { SessionRevisionEntry } from "@buildytech/page-contract/session";
@@ -41,6 +42,8 @@ export type ChatProposalState = {
 	diff?: DiffEntry[];
 	/** Proposed CMS ext.entity update when this Build turn changed Site Graph or forms (ADR 0075). */
 	entity?: EntityProjectExtension;
+	sitePages?: Record<string, PageV2>;
+	editory?: Record<string, string>;
 };
 
 export type ChatRunRecord = {

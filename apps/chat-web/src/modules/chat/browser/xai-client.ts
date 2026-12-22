@@ -66,6 +66,9 @@ export type TurnRequest = {
 	today?: { date: string; timeZone: string };
 	/** Active CMS ext.entity (Site Graph & forms) of the project, when attached (ADR 0075). */
 	entity?: EntityProjectExtension;
+	activeRoute?: string;
+	sitePages?: Record<string, PageV2>;
+	editory?: Record<string, string>;
 };
 
 /**
