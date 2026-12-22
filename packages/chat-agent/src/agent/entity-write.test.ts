@@ -33,19 +33,17 @@ describe("entity-write normalization and multi-page write_page", () => {
 		}
 	});
 
-	it("fails closed when a navigation item has no valid path and cannot match any route", () => {
+	it("drops an unresolvable localized navigation item instead of failing the write (write_stuck)", () => {
 		const current = buildStarterCmsExtension("Studio");
-		const res = applyEntityWrite(current, {
-			siteGraph: {
-				routes: [{ path: "/", pageSlug: "home", title: "Home", kind: "static" }],
-				navigation: [{ label: "Ghost Section" }]
-			}
-		});
+		const routes = [{ path: "/", pageSlug: "home", title: "Home", kind: "static" }, { path: "/contact", pageSlug: "contact", title: "Contact", kind: "static" }];
+		const res = applyEntityWrite(current, { siteGraph: { routes, navigation: [{ label: "Home", path: "/" }, { label: "Contact", path: "/contact" }, { label: "Ghost Section" }, { label: "Unknown" }] } });
+		assert.equal(res.ok, true);
+		if (res.ok) assert.equal(res.entity?.siteGraph?.navigation.length, 2);
+	});
+
+	it("still fails closed on a route without a path", () => {
+		const res = applyEntityWrite(buildStarterCmsExtension("Studio"), { siteGraph: { routes: [{ title: "Orphan", kind: "static" }], navigation: [] } });
 		assert.equal(res.ok, false);
-		if (!res.ok) {
-			assert.ok(res.issues[0]?.path.includes("/navigation/0/path"));
-			assert.ok(res.issues[0]?.expected.includes('"path"'));
-		}
 	});
 
 	it("validates multi-page sitePages and 3 blog posts in editory via runWriteTool", () => {

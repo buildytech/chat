@@ -34,6 +34,7 @@
       "model-switch.test.ts",
       "page-agent.test.ts",
       "runtime-bundle.test.ts",
+      "runtime-bundle-fresh.test.ts",
       "usage.test.ts",
       "owner-replay.test.ts",
       "trace-debug.test.ts",

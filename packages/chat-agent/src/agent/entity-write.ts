@@ -196,6 +196,9 @@ function normalizeSiteGraphInPlace(raw: unknown): void {
 			}
 			if (typeof nav.path === "string" && nav.path.trim()) nav.path = normPath(nav.path);
 		}
+		// A menu item whose path cannot be resolved (e.g. a localized label with no route title match) is dropped, not fatal:
+		// navigation is derived data, and one unresolvable label must not block the whole write (write_stuck).
+		raw.navigation = raw.navigation.filter((nav) => !isRecord(nav) || (typeof nav.path === "string" && nav.path.trim() !== ""));
 	}
 }
 export function applyEntityWrite(
