@@ -15,7 +15,7 @@
 	import { cn } from "$registry/utils/cn";
 	import { t } from "$lib/i18n/dictionary";
 
-	type Format = "svelte" | "templ";
+	type Format = "vite-svelte-spa" | "laravel-go-ssr" | "templ";
 	let {
 		format,
 		preset,
@@ -56,7 +56,8 @@
 
 <Stack align="stretch" id="zip-format-list" class="absolute right-0 top-8 z-20 mt-1 w-80 gap-1 rounded bg-popover p-1" role="group" aria-label={t("workspace.zipFormat")} data-block="zip-format">
 	<Text tag="p" class="px-2 pt-1 text-xs text-muted-foreground">{t("workspace.zipFormat")}</Text>
-	{@render formatOption("svelte", "workspace.zipSvelte", "workspace.zipSvelteHint")}
+	{@render formatOption("vite-svelte-spa", "workspace.zipSvelte", "workspace.zipSvelteHint")}
+	{@render formatOption("laravel-go-ssr", "workspace.zipLaravelGo", "workspace.zipLaravelGoHint")}
 	{@render formatOption("templ", "workspace.zipTempl", "workspace.zipTemplHint")}
 	{#if format === "templ"}
 		<Text tag="p" id="zip-preset-label" class="px-2 pt-1 text-xs text-muted-foreground">{t("workspace.zipPreset")}</Text>

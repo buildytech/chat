@@ -6,7 +6,8 @@
  * itself (the desktop host's save dialog, ADR 0065); when it cannot, the browser downloads it.
  */
 import type { CreatorPage } from "./page.ts";
-import { buildStoreZip, packZipFiles, type PackOptions, type RegistryReader } from "./pack.ts";
+import { buildStoreZip, packZipFiles, type RegistryReader } from "./pack.ts";
+import { packViteSvelteSpaFiles, type DualExportOptions } from "./entity-pack.ts";
 import { imageExtension, localizeImages, type ImageEncode, type ImageFetch, type LocalImages } from "./pack-images.ts";
 import type { TemplPreset, TemplSnapshot } from "./templ-code.ts";
 import type { StarterReader } from "./templ-pack.ts";
@@ -88,9 +89,14 @@ const readStarter: StarterReader = async (paths) => {
 };
 
 /** What the ZIP holds: the Svelte project, or the Go templ starter with one of its presets. */
-export type ExportChoice = { framework: "svelte" } | { framework: "templ"; preset: TemplPreset };
+export type ExportChoice = { framework: "vite-svelte-spa" } | { framework: "laravel-go-ssr" } | { framework: "svelte" } | { framework: "templ"; preset: TemplPreset };
 
-async function packFor(page: CreatorPage, options: PackOptions, choice: ExportChoice) {
+async function packFor(page: CreatorPage, options: DualExportOptions, choice: ExportChoice) {
+	if (choice.framework === "vite-svelte-spa") return packViteSvelteSpaFiles(page, readSnapshot, options);
+	if (choice.framework === "laravel-go-ssr") {
+		const { packLaravelGoSsrFiles } = await import("./laravel-go-pack.ts");
+		return packLaravelGoSsrFiles(page, readSnapshot, options);
+	}
 	if (choice.framework === "svelte") return packZipFiles(page, readSnapshot, options);
 	const [{ packTemplZipFiles }, snapshot] = await Promise.all([import("./templ-pack.ts"), import("../../../../../registry/templ/snapshot.json")]);
 	const pins: TemplSnapshot = snapshot.default;
@@ -101,11 +107,12 @@ async function packFor(page: CreatorPage, options: PackOptions, choice: ExportCh
 export type ZipSaver = { available: (size: number) => boolean; save: (bytes: Uint8Array, name: string) => Promise<"saved" | "cancelled"> };
 
 /** Builds and saves the ZIP (pictures encoded by `encode` when a module offers one, ADR 0062; saved by `saver` when it can); answers the pictures report, or null outside a browser. */
-export async function downloadPageZip(page: CreatorPage, options: PackOptions = {}, imageSources: readonly ImageSource[] = [], encode?: ImageEncode, saver?: ZipSaver, choice: ExportChoice = { framework: "svelte" }): Promise<LocalImages | null> {
+export async function downloadPageZip(page: CreatorPage, options: DualExportOptions = {}, imageSources: readonly ImageSource[] = [], encode?: ImageEncode, saver?: ZipSaver, choice: ExportChoice = { framework: "vite-svelte-spa" }): Promise<LocalImages | null> {
 	if (typeof document === "undefined") return null;
 	const images = await localizeImages(page, chain(imageSources), encode);
 	const bytes = buildStoreZip(await packFor(page, { ...options, images }, choice));
-	const name = `${page.slug || "page"}-${choice.framework === "templ" ? `templ-${choice.preset}` : "pack"}.zip`;
+	const suffix = choice.framework === "laravel-go-ssr" ? "laravel-go-ssr" : choice.framework === "templ" ? `templ-${choice.preset}` : choice.framework === "vite-svelte-spa" ? "vite-svelte-spa" : "pack";
+	const name = `${page.slug || "page"}-${suffix}.zip`;
 	if (saver?.available(bytes.byteLength)) {
 		const outcome = await saver.save(bytes, name).catch(() => null);
 		if (outcome) return images;

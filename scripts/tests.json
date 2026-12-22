@@ -87,7 +87,8 @@
       "openrouter-desktop.test.ts",
       "provider-roles.test.ts",
       "ask-actions.test.ts",
-      "content-macros.test.ts"
+      "content-macros.test.ts",
+      "entity-dual-export.test.ts"
     ],
     "runtime-contract": [
       "runtime-http-contract.test.ts"

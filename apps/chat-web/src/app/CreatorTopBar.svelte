@@ -6,7 +6,7 @@ import { ChevronDown, FolderArchive, PanelLeftOpen, PanelLeftClose } from "$lib/
 	import Text from "$registry/kit/ui/text/Text.svelte";
 	import { t } from "$lib/i18n/dictionary";
 	import { getProjectSkin, getSelectedProject } from "$lib/project";
-	import { downloadPageZip, getCurrentPage, type ExportChoice, type TemplPreset } from "$lib/page-store";
+	import { downloadPageZip, getCurrentPage, readProjectEntityExtension, type ExportChoice, type TemplPreset } from "$lib/page-store";
 	import CreatorZipMenu, { PRESET_LABEL } from "./CreatorZipMenu.svelte";
 	import { imageEncoder, imageSources, zipSaver } from "$lib/modules/registry.svelte";
 	import { packSkinOptions } from "$lib/theme/custom-skin.svelte";
@@ -27,11 +27,11 @@ import { ChevronDown, FolderArchive, PanelLeftOpen, PanelLeftClose } from "$lib/
 	let remotePictures = $state(0);
 
 	/** The export format (ADR 0069): Svelte, or the Go templ starter with a preset; chosen in CreatorZipMenu. */
-	let format = $state<"svelte" | "templ">("svelte");
+	let format = $state<"vite-svelte-spa" | "laravel-go-ssr" | "templ">("vite-svelte-spa");
 	let preset = $state<TemplPreset>("shop");
-	const choice: ExportChoice = $derived(format === "svelte" ? { framework: "svelte" } : { framework: "templ", preset });
+	const choice: ExportChoice = $derived(format === "vite-svelte-spa" ? { framework: "vite-svelte-spa" } : format === "laravel-go-ssr" ? { framework: "laravel-go-ssr" } : { framework: "templ", preset });
 	let formatOpen = $state(false);
-	const formatLabel = $derived(format === "svelte" ? t("workspace.zipSvelte") : `${t("workspace.zipTempl")} · ${t(PRESET_LABEL[preset])}`);
+	const formatLabel = $derived(format === "vite-svelte-spa" ? t("workspace.zipSvelte") : format === "laravel-go-ssr" ? t("workspace.zipLaravelGo") : `${t("workspace.zipTempl")} · ${t(PRESET_LABEL[preset])}`);
 
 	function onWindowKey(event: KeyboardEvent) {
 		if (event.key !== "Escape" || !formatOpen) return;
@@ -46,7 +46,8 @@ import { ChevronDown, FolderArchive, PanelLeftOpen, PanelLeftClose } from "$lib/
 		if (!page || preparing) return;
 		preparing = true;
 		try {
-			const images = await downloadPageZip(page, packSkinOptions(getProjectSkin()), imageSources(), imageEncoder(), zipSaver(), choice);
+			const entity = readProjectEntityExtension(page, getSelectedProject()?.ext.entity);
+			const images = await downloadPageZip(page, { ...packSkinOptions(getProjectSkin()), entity }, imageSources(), imageEncoder(), zipSaver(), choice);
 			remotePictures = images?.remote.length ?? 0;
 		} finally {
 			preparing = false;

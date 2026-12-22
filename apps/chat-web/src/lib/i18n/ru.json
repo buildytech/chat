@@ -48,8 +48,8 @@
 		"workspace.zipPreparing": "Готовим ZIP…",
 		"workspace.zipFormatMenu": "Выбрать формат ZIP",
 		"workspace.zipFormat": "Формат экспорта",
-		"workspace.zipSvelte": "Svelte",
-		"workspace.zipSvelteHint": "Проект Vite + Svelte 5 этой страницы",
+		"workspace.zipSvelte": "Vite Svelte SPA",
+		"workspace.zipSvelteHint": "Vite + Svelte 5 SPA с опциональным Entity v3 seed",
 		"workspace.zipTempl": "Go templ",
 		"workspace.zipTemplHint": "Сайт fastygo/starter (Go + templ), эта страница — главная",
 		"workspace.zipPreset": "Пресет стартера",
@@ -260,6 +260,8 @@
 		"preview.skinBrandGroup": "Бренд-скины",
 		"preview.skinKitGroup": "Скины набора",
 		"inspector.entity.title": "Привязка Entity",
-		"inspector.entity.query": "Запрос"
+		"inspector.entity.query": "Запрос",
+		"workspace.zipLaravelGo": "Laravel Go SSR",
+		"workspace.zipLaravelGoHint": "Go html/template SSR в стиле fastygo/laravel-starter и Entity v3"
 	}
 }

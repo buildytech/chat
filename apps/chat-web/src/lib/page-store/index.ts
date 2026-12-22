@@ -30,3 +30,4 @@ export { buildStoreZip, packFilesFromPage, packZipFiles, type PackFile, type Pac
 export { downloadPageZip, type ExportChoice, type ImageSource } from "./download";
 export { TEMPL_PRESETS, type TemplPreset } from "./templ-code";
 export { findBlock, firstBlockId, hasBlock } from "./tree";
+export { readProjectEntityExtension, type DualExportOptions } from "./entity-pack";
