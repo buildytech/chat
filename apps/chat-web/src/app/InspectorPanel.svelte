@@ -27,6 +27,7 @@ import { ArrowDown, ArrowUp, Copy, Redo2, RotateCcw, Trash2, SlidersHorizontal, 
 	import { inspector } from "$lib/inspector/inspector.svelte";
 	import { topLevelBlockId } from "$lib/inspector/geometry";
 	import { blocksOf, getCurrentPage, getSelectedBlockId } from "$lib/page-store";
+	import InspectorEntityBinding from "./InspectorEntityBinding.svelte";
 	import InspectorFields from "./InspectorFields.svelte";
 	import ModuleSlot from "./ModuleSlot.svelte";
 
@@ -153,6 +154,7 @@ import { ArrowDown, ArrowUp, Copy, Redo2, RotateCcw, Trash2, SlidersHorizontal, 
 					</Field>
 				{/if}
 				<ModuleSlot name="inspector.block" props={{ blockId: model.blockId }} />
+				<InspectorEntityBinding blockId={model.blockId} />
 				<InspectorFields fields={parts.main} blockId={model.blockId} {issues} {handlers} />
 				{#if parts.more.length}
 					<Disclosure variant="ghost" data-slot="inspector-more">

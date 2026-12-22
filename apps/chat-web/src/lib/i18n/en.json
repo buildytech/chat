@@ -258,6 +258,8 @@
 		"settingsScreen.dark": "Dark",
 		"settingsScreen.empty": "Nothing to set here in this build.",
 		"preview.skinBrandGroup": "Brand Skins",
-		"preview.skinKitGroup": "Kit skins"
+		"preview.skinKitGroup": "Kit skins",
+		"inspector.entity.title": "Entity binding",
+		"inspector.entity.query": "Query"
 	}
 }

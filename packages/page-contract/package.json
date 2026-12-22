@@ -1,6 +1,6 @@
 {
 	"name": "@buildytech/page-contract",
-	"description": "Page and portable-session contracts (JSON Schema and validators)",
+	"description": "Page, portable-session, and Entity v3 contracts (JSON Schema, canonical fingerprint, and offline validators)",
 	"version": "0.0.0",
 	"private": true,
 	"type": "module",

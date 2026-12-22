@@ -33,3 +33,16 @@ export function validatePageEntityExtension(page: PageV2, extEntity: unknown): E
 		return blockPropShapeOf(block.item);
 	});
 }
+export {
+	formatEntityDate,
+	formatEntityMoney,
+	queryEntityRecords,
+	resolveBlockEntityProps,
+	resolvePageEntityBindings,
+	summarizeBlockEntityBinding,
+	type EntityBindingMappingSummary,
+	type EntityBindingSummary,
+	type EntityRecord,
+	type EntityResolveOptions,
+	type EntitySeedData
+} from "./entity-resolve.ts";

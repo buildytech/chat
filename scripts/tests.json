@@ -16,7 +16,8 @@
       "write-rejected.test.ts",
       "write-image.test.ts",
       "variant-layout.test.ts",
-      "entity-v3.test.ts"
+      "entity-v3.test.ts",
+      "entity-resolve.test.ts"
     ],
     "chat-agent": [
       "agent-tools.test.ts",

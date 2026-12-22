@@ -1,6 +1,6 @@
 # BuildY Chat
 
-Build websites through AI chat and visual editing, using UI8Kit components and exportable Svelte code.
+Build websites through AI chat and visual editing, using UI8Kit components, Entity v3 data bindings, and selectable Laravel Go SSR or Vite Svelte SPA export.
 
 BuildY Chat is a browser-first creator built with Svelte 5 and TypeScript. Browse the Stock catalog, assemble a page,
 edit schema-backed fields in the inspector, and use Ask or Build chat for model assistance. Chats and pages are saved
@@ -23,7 +23,7 @@ this is not an available demo or a launch announcement.
 Catalog availability depends on renderers and schemas. Browser storage belongs to the current browser profile;
 export a session file for a portable copy. Persistence and live inference are separate features.
 
-UI refinement follows [ADR 0028](.project/adr/0028-chat-ui-refinement.md) and its
+Entity v3 content bindings and dual export (Laravel Go SSR / Vite Svelte SPA) follow [ADR 0075](.project/adr/0075-entity-v3-dual-export.md) and its [SLO](.project/slo/entity-export.md). UI refinement follows [ADR 0028](.project/adr/0028-chat-ui-refinement.md) and its
 [plan](docs/plans/chat-ui-refinement.md). Desktop and WordPress hosts are later work under
 [ADR 0007](.project/adr/0007-one-buildy-three-hosts.md); this repository implements the Browser application.
 

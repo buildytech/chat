@@ -258,6 +258,8 @@
 		"settingsScreen.dark": "Тёмная",
 		"settingsScreen.empty": "В этой сборке здесь нечего настраивать.",
 		"preview.skinBrandGroup": "Бренд-скины",
-		"preview.skinKitGroup": "Скины набора"
+		"preview.skinKitGroup": "Скины набора",
+		"inspector.entity.title": "Привязка Entity",
+		"inspector.entity.query": "Запрос"
 	}
 }
