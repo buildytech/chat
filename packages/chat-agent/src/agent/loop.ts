@@ -6,6 +6,7 @@ import { itemInfo, renderProblems } from "@buildytech/builder-core";
 import { AGENT_BUDGET, type BudgetCounts } from "./budget.ts";
 import type { ExecutionBudget } from "../scenarios/compile.ts";
 import type { PageV2 } from "@buildytech/page-contract";
+import type { EntityProjectExtension } from "@buildytech/page-contract/entity";
 import { agentTools, agentToolChoice } from "./agent-tools.ts";
 import { agentReply, rejectedWrite, runWriteTool, type AgentFailure, type AgentReply, type PageProposal, type TurnContext } from "./turn.ts";
 import { createExecution, type ExecutionOptions } from "./execution.ts";
@@ -40,16 +41,17 @@ type TurnResultOut = { result: AgentReply | AgentFailure; meta: LiveTurnMeta };
 type IssueSet = { signature: string; issues: Array<{ path: string; code: string; expected: string; got?: unknown }>; message: string };
 
 /** What the loop has so far: the working page, the last accepted proposal, the last failed write, the catalog blocks read. */
-type LoopState = { working: PageV2; proposal: PageProposal | null; lastIssues: IssueSet | null; stuck: IssueSet | null; blocks: string[]; accepted: boolean; rejected: AgentFailure["rejected"] | null };
+type LoopState = { working: PageV2; workingEntity: EntityProjectExtension | null; proposal: PageProposal | null; lastIssues: IssueSet | null; stuck: IssueSet | null; blocks: string[]; accepted: boolean; rejected: AgentFailure["rejected"] | null };
 
 type ToolCall = NonNullable<AgentMessage["calls"]>[number];
 
 /** One tool call of a step: the write (accepted, or the issue list and the stuck check) or a catalog read; the answer for the model. */
 function runToolCall(ctx: TurnContext, state: LoopState, name: string, args: Record<string, unknown>): unknown {
 	if (name === "write_page") {
-		const written = runWriteTool(ctx, state.working, args);
+		const written = runWriteTool(ctx, state.working, args, { workingEntity: state.workingEntity });
 		if (written.ok) {
 			state.working = written.page;
+			if (written.proposal.entity) state.workingEntity = written.proposal.entity;
 			state.proposal = written.proposal;
 			state.accepted = true;
 			state.lastIssues = null;
@@ -78,7 +80,7 @@ function loopResult(ctx: TurnContext, state: LoopState, text: string, steps: num
 		const shown = stuck.issues.slice(0, 3).map((issue) => `${issue.path} ${issue.code}`).join("; ");
 		return { result: { ok: false, code: "write_stuck", message: `The page was not written: the agent sent the same invalid page twice (${shown}). Nothing changed.`, issues: stuck.issues, ...rejected }, meta };
 	}
-	if (proposal && proposal.diff.length > 0) return { result: agentReply(ctx.mode, text, state.blocks, proposal), meta };
+	if (proposal && (proposal.diff.length > 0 || proposal.entity)) return { result: agentReply(ctx.mode, text, state.blocks, proposal), meta };
 	if (lastIssues) return { result: { ok: false, code: "write_invalid", message: lastIssues.message, issues: lastIssues.issues, ...rejected }, meta };
 	if (ctx.mode === "build") return state.accepted ? { result: agentReply(ctx.mode, "", state.blocks), meta } : { result: { ok: false, code: "build_no_proposal", message: "Build ended without an accepted page write. No page proposal was created." }, meta };
 	if (text) return { result: agentReply(ctx.mode, text, state.blocks), meta };
@@ -132,7 +134,7 @@ async function runLoop(ctx: TurnContext, options: ExecutionOptions, execution: R
 		{ role: "user", text: scenario ? scenario.context(ctx, problems) : userPrompt(ctx, problems) }
 	];
 	const tools = scenario?.tools ?? agentTools(ctx.mode);
-	const state: LoopState = { working: ctx.page, proposal: null, lastIssues: null, stuck: null, blocks: [], accepted: false, rejected: null };
+	const state: LoopState = { working: ctx.page, workingEntity: ctx.entity ?? null, proposal: null, lastIssues: null, stuck: null, blocks: [], accepted: false, rejected: null };
 	let text = "";
 	let endedOnCalls = false;
 	// Build asks for a tool call on every step (tool_choice "required"): the model reads with the catalog tools and ends with

@@ -84,7 +84,8 @@ export function turnInput(req: MappedRequest): TurnContext {
 		expectedRevision: req.expectedRevision,
 		scopeBlockIds: req.scopeBlockIds,
 		cacheKey: req.cacheKey,
-		...(req.today ? { today: req.today } : {})
+		...(req.today ? { today: req.today } : {}),
+		...(req.entity ? { entity: req.entity } : {})
 	};
 }
 

@@ -6,7 +6,7 @@
 import { staleBlocks } from "@buildytech/chat-agent";
 import { t } from "../../../lib/i18n/dictionary";
 import { getLastAppliedPage } from "../../../lib/page-store";
-import { applyPending, discardPending } from "../../../lib/project/store.svelte.ts";
+import { applyPending, discardPending, setProjectEntityExtension } from "../../../lib/project/store.svelte.ts";
 import { commitSession, getSelectedSession, run } from "./chat.svelte.ts";
 import { isPendingProposal, markPendingProposals } from "./proposals";
 import { nowIso } from "./turn";
@@ -25,7 +25,11 @@ export function applyProposal(): boolean {
 		run.lastError = t("proposal.baseChanged").replace("{blocks}", stale.join(", "));
 		return false;
 	}
+	const pendingBefore = [...(getSelectedSession()?.messages ?? [])].reverse().find((m) => m.mode !== "ask" && m.proposal && isPendingProposal(m.proposal));
 	if (!applyPending()) return false;
+	if (pendingBefore?.proposal?.entity) {
+		setProjectEntityExtension(JSON.parse(JSON.stringify(pendingBefore.proposal.entity)));
+	}
 	// Re-read: the project got its page id, revision and history entry; the chat marks its latest Build proposal applied.
 	const session = getSelectedSession();
 	if (!session) return false;

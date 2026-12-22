@@ -26,3 +26,5 @@ export type { RunTrace } from "./agent/run-trace.ts";
 export { buildSummaryFacts, type BuildSummaryFacts } from "./agent/build-summary.ts";
 
 export { startAttempt, endAttempt, usageOfAttempts, readRunAttempts, type RunAttempt, type RunAttempts } from "./run-attempt.ts";
+
+export { applyEntityWrite, buildStarterCmsExtension, parseEntityExtension, summarizeEntityForPrompt, type EntityWriteResult } from "./agent/entity-write.ts";

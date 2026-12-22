@@ -40,6 +40,7 @@ function resolveSpec(fromRel, spec) {
 	if (spec === "@buildytech/provider-xai/wire") return { id: packageSrc("provider-xai", "./wire") };
 	if (spec === "@buildytech/chat-agent") return { id: packageSrc("chat-agent") };
 	if (spec === "@buildytech/page-contract") return { id: packageSrc("page-contract") };
+	if (spec === "@buildytech/page-contract/entity") return { id: packageSrc("page-contract", "./entity") };
 	if (spec === "@buildytech/builder-core/props-gate") return { id: packageSrc("builder-core", "./props-gate") };
 	if (STATIC_EXTERNAL.has(spec)) return { staticExternal: STATIC_EXTERNAL.get(spec) };
 	if (spec.startsWith("@buildytech/xai-runtime")) {

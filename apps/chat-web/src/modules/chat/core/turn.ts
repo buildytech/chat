@@ -5,6 +5,8 @@
 import { catalogDigest, diffPages, emptyPage, writePage, type DiffEntry } from "@buildytech/builder-core";
 import { MODEL_CATALOG_VERSION, POLICY_VERSION, TRIAL_POLICY_VERSION, formatChatModelChoice, getChatModel, mapChatRunRequest, scopeIssues, todayIn, unknownUsage, notSentUsage, aggregateSessionUsage, chatCacheKey, baseHashes, staleBlocks, type ProposalBase, type AgentMode, type RunUsage } from "@buildytech/chat-agent";
 import type { PageV2 } from "@buildytech/page-contract";
+import { entityExtensionIssues, type EntityProjectExtension } from "@buildytech/page-contract/entity";
+import { readEditableEntityExt } from "../../../lib/entity/cms-store.ts";
 import { t } from "../../../lib/i18n/dictionary";
 import { fetchXaiStatus, runXaiTurn, type TurnRequest, type XaiRunResponse } from "../browser/xai-client";
 import { getSelectedModelId } from "../browser/models.svelte.ts";
@@ -71,7 +73,8 @@ function planTurn(brief: string, mode: AgentMode, currentMessageId?: string): Tu
 			...(mode === "build" && scope.length === 1 && blockScope.fieldId(session?.id) === scope[0] ? { scenario: { id: "page.edit-fields", version: 2 } } : {}),
 			conversation: conversationForTurn(session?.messages ?? [], currentMessageId),
 			...(session ? { cacheKey: chatCacheKey(session.id) } : {}),
-			today: authorToday()
+			today: authorToday(),
+			...(readEditableEntityExt(getSelectedProject()?.ext.entity) ? { entity: readEditableEntityExt(getSelectedProject()?.ext.entity)! } : {})
 		}
 	};
 }
@@ -215,7 +218,7 @@ function provenanceFor(screenId: string | null): StoredPageProvenance {
  * The proposal of a reply, checked again here against the page the author sees (never trusted as sent): the same write
  * gate (`writePage`, props gate loaded), the same selection scope, and the diff recomputed from the two documents.
  */
-function checkedProposal(plan: TurnPlan, raw: { page: unknown }): { ok: true; page: PageV2; diff: DiffEntry[]; warnings: string[] } | { ok: false; code: string; message: string } {
+function checkedProposal(plan: TurnPlan, raw: { page: unknown; entity?: EntityProjectExtension }): { ok: true; page: PageV2; diff: DiffEntry[]; warnings: string[]; entity?: EntityProjectExtension } | { ok: false; code: string; message: string } {
 	const written = writePage(plan.base, { page: raw.page });
 	if (!written.ok) {
 		const first = written.issues[0];
@@ -224,7 +227,9 @@ function checkedProposal(plan: TurnPlan, raw: { page: unknown }): { ok: true; pa
 	const scope = plan.request.scopeBlockIds;
 	const outside = scopeIssues(diffPages(plan.base, written.page), scope);
 	if (outside.length) return { ok: false, code: "outside_scope", message: t("proposal.outsideScope") };
-	return { ok: true, page: written.page, diff: diffPages(plan.shown, written.page), warnings: written.warnings };
+	const eFirst = raw.entity ? entityExtensionIssues(raw.entity)[0] : undefined;
+	if (eFirst) return { ok: false, code: eFirst.code, message: `/entity${eFirst.path}: ${eFirst.message}` };
+	return { ok: true, page: written.page, diff: diffPages(plan.shown, written.page), warnings: written.warnings, ...(raw.entity ? { entity: raw.entity } : {}) };
 }
 
 function newProposalState(input: {
@@ -233,6 +238,7 @@ function newProposalState(input: {
 	warnings: string[];
 	baseRevision: number;
 	live: boolean;
+	entity?: EntityProjectExtension;
 }): ChatProposalState {
 	return {
 		applied: false,
@@ -244,7 +250,8 @@ function newProposalState(input: {
 		title: input.page.title,
 		locale: input.page.locale,
 		baseRevision: input.baseRevision,
-		diff: input.diff
+		diff: input.diff,
+		...(input.entity ? { entity: input.entity } : {})
 	};
 }
 
@@ -266,7 +273,7 @@ export function replyMessage(out: TurnOutcome): ChatMessage {
 	if (!checked.ok) {
 		return { ...base, text: `${result.text}\n\n${t("proposal.rejected").replace("{code}", checked.code).replace("{message}", checked.message)}`.trim() };
 	}
-	if (!checked.diff.length) return base;
+	if (!checked.diff.length && !checked.entity) return base;
 	const screenId = plan.request.screenId ?? null;
 	const baseRevision = plan.request.expectedRevision;
 	// baseHash: the blocks the proposal touches must still be what the turn read; a hand edit during the run is never overwritten.

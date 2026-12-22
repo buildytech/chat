@@ -87,6 +87,11 @@
 							"type": "object",
 							"additionalProperties": true
 						}
+					},
+					"entity": {
+						"type": "object",
+						"description": "Optional CMS Site Graph & Forms update (ext.entity). Omit on visual-only edits to preserve the existing CMS. Pass { attachStarterCms: true, siteGraph?, mutations? } to attach the 14-collection Laravel Starter CMS preset and/or update multi-page routes, navigation, and lead-form-simple mutations (gated by Entity Gate).",
+						"additionalProperties": true
 					}
 				}
 			}

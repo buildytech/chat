@@ -1,5 +1,6 @@
 import type { AgentFailure, AgentMode, AgentReply, RunUsage } from "@buildytech/chat-agent";
 import type { PageV2 } from "@buildytech/page-contract";
+import type { EntityProjectExtension } from "@buildytech/page-contract/entity";
 import { appCandidate, appModelIds, contractFingerprint } from "@buildytech/chat-agent";
 import { noteRuntimeFiles } from "../../../lib/runtime-files.ts";
 import { noteRuntimeHost } from "../../../lib/runtime-host.ts";
@@ -63,6 +64,8 @@ export type TurnRequest = {
 	cacheKey?: string;
 	/** The author's date and time zone from this browser (ADR 0066). */
 	today?: { date: string; timeZone: string };
+	/** Active CMS ext.entity (Site Graph & forms) of the project, when attached (ADR 0075). */
+	entity?: EntityProjectExtension;
 };
 
 /**

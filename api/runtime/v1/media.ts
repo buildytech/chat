@@ -20736,6 +20736,11 @@ __def("packages/chat-agent/src/agent/agent-tools.v1.json", function (exports) {
 							"type": "object",
 							"additionalProperties": true
 						}
+					},
+					"entity": {
+						"type": "object",
+						"description": "Optional CMS Site Graph & Forms update (ext.entity). Omit on visual-only edits to preserve the existing CMS. Pass { attachStarterCms: true, siteGraph?, mutations? } to attach the 14-collection Laravel Starter CMS preset and/or update multi-page routes, navigation, and lead-form-simple mutations (gated by Entity Gate).",
+						"additionalProperties": true
 					}
 				}
 			}
@@ -21039,7 +21044,2094 @@ exports["catalogEvidence"] = catalogEvidence;
 
 });
 
+__def("packages/page-contract/entity/field-types.json", function (exports) {
+  exports.default = {
+  "version": 3,
+  "types": {
+    "string":     {"json":"string",  "sqlite":"TEXT",    "postgres":"TEXT",   "rust":"String", "go":"string", "ts":"string",    "codex":{"type":"string"}},
+    "text":       {"json":"string",  "sqlite":"TEXT",    "postgres":"TEXT",   "rust":"String", "go":"string", "ts":"string",    "codex":{"type":"textarea"}},
+    "integer":    {"json":"integer", "sqlite":"INTEGER", "postgres":"BIGINT", "rust":"i64",    "go":"int64",  "ts":"number",    "codex":{"type":"number","rule":"fastygo.codex/integer"}},
+    "decimal":    {"json":"string",  "sqlite":"TEXT",    "postgres":"TEXT",   "rust":"String", "go":"string", "ts":"string",    "codex":{"type":"string"}},
+    "money":      {"json":"integer", "sqlite":"INTEGER", "postgres":"BIGINT", "rust":"i64",    "go":"int64",  "ts":"number",    "codex":{"type":"number","rule":"fastygo.codex/money"}},
+    "boolean":    {"json":"boolean", "sqlite":"INTEGER", "postgres":"BIGINT", "rust":"bool",   "go":"bool",   "ts":"boolean",   "codex":{"type":"boolean"}},
+    "date":       {"json":"string",  "sqlite":"TEXT",    "postgres":"TEXT",   "rust":"String", "go":"string", "ts":"string",    "codex":{"type":"string","ui_hint":"date"}},
+    "datetime":   {"json":"string",  "sqlite":"TEXT",    "postgres":"TEXT",   "rust":"String", "go":"string", "ts":"string",    "codex":{"type":"datetime"}},
+    "timestamp":  {"json":"string",  "sqlite":"TEXT",    "postgres":"TEXT",   "rust":"String", "go":"string", "ts":"string",    "codex":{"type":"datetime"}},
+    "enum":       {"json":"string",  "sqlite":"TEXT",    "postgres":"TEXT",   "rust":"String", "go":"string", "ts":"string",    "codex":{"type":"select"}},
+    "json":       {"json":"value",   "sqlite":"TEXT",    "postgres":"TEXT",   "rust":"serde_json::Value", "go":"json.RawMessage", "ts":"unknown", "codex":{"type":"json"}},
+    "belongsTo":  {"json":"id",      "sqlite":"target",  "postgres":"target", "rust":"Id",     "go":"ID",     "ts":"Id",        "codex":{"type":"relation"}},
+    "manyToMany": {"json":"id[]",    "sqlite":"through", "postgres":"through","rust":"Vec<Id>","go":"[]ID",   "ts":"Id[]",      "codex":{"type":"relation","ui_hint":"many"}}
+  },
+  "formats": {
+    "slug":     {"types":["string"], "codex":{"type":"string","ui_hint":"slug"}},
+    "email":    {"types":["string"], "codex":{"type":"string","ui_hint":"email"}},
+    "url":      {"types":["string"], "codex":{"type":"string","rule":"fastygo.codex/uri"}},
+    "color":    {"types":["string"], "codex":{"type":"string","ui_hint":"color"}},
+    "markdown": {"types":["text"],   "codex":{"type":"markdown"}},
+    "media":    {"types":["string"], "codex":{"type":"string","ui_hint":"image"}},
+    "file":     {"types":["string"], "codex":{"type":"string","ui_hint":"file"}}
+  }
+};
+});
+
+__def("packages/page-contract/src/entity/types.ts", function (exports) {
+const fieldTypesData = __req("packages/page-contract/entity/field-types.json").default;
+const ENTITY_V3_SCHEMA_URI = "urn:smarty-cab:entity:3" as const;
+const ENTITY_V3_VERSION = 3 as const;
+const ENTITY_PORTABLE_INT_MIN = -9007199254740991;
+const ENTITY_PORTABLE_INT_MAX = 9007199254740991;
+
+const NAME_RE = /^[a-z][A-Za-z0-9]{0,39}$/;
+const ISO_CURRENCY_RE = /^[A-Z]{3}$/;
+const VALID_FIELD_TYPES = new Set<string>(Object.keys(fieldTypesData.types));
+const FORMAT_ALLOWED_TYPES = new Map<string, ReadonlySet<string>>(
+	Object.entries(fieldTypesData.formats).map(([fmt, def]) => [fmt, new Set<string>(def.types)])
+);
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function isPortableInt(v: unknown): v is number {
+	return (
+		typeof v === "number" &&
+		Number.isInteger(v) &&
+		!Object.is(v, -0) &&
+		v >= ENTITY_PORTABLE_INT_MIN &&
+		v <= ENTITY_PORTABLE_INT_MAX
+	);
+}
+
+function checkUnknownKeys(
+	obj: Record<string, unknown>,
+	allowed: ReadonlySet<string>,
+	basePath: string,
+	issues: EntityGateIssue[]
+): void {
+	for (const key of Object.keys(obj)) {
+		if (!allowed.has(key)) {
+			issues.push({ code: "unknown_property", path: `${basePath}/${key}`, message: `Unknown property "${key}"` });
+		}
+	}
+}
+
+exports["ENTITY_V3_SCHEMA_URI"] = ENTITY_V3_SCHEMA_URI;
+exports["ENTITY_V3_VERSION"] = ENTITY_V3_VERSION;
+exports["ENTITY_PORTABLE_INT_MIN"] = ENTITY_PORTABLE_INT_MIN;
+exports["ENTITY_PORTABLE_INT_MAX"] = ENTITY_PORTABLE_INT_MAX;
+exports["NAME_RE"] = NAME_RE;
+exports["ISO_CURRENCY_RE"] = ISO_CURRENCY_RE;
+exports["VALID_FIELD_TYPES"] = VALID_FIELD_TYPES;
+exports["FORMAT_ALLOWED_TYPES"] = FORMAT_ALLOWED_TYPES;
+exports["isRecord"] = isRecord;
+exports["isPortableInt"] = isPortableInt;
+exports["checkUnknownKeys"] = checkUnknownKeys;
+
+});
+
+__def("packages/page-contract/src/entity/validate.ts", function (exports) {
+const { ENTITY_V3_SCHEMA_URI, ENTITY_V3_VERSION, FORMAT_ALLOWED_TYPES, ISO_CURRENCY_RE, NAME_RE, VALID_FIELD_TYPES, checkUnknownKeys, isPortableInt, isRecord } = __req("packages/page-contract/src/entity/types.ts");
+const RESERVED_GLOBAL = new Set(["constructor", "prototype"]);
+const RESERVED_FIELDS = new Set(["constructor", "prototype", "id", "createdat", "updatedat", "version"]);
+const VALID_ID_STRATEGIES = new Set<string>(["integer", "ulid"]);
+const VALID_ON_DELETE = new Set<string>(["restrict", "cascade", "setNull"]);
+const TOP_KEYS = new Set(["$schema", "version", "name", "collections"]);
+const COLLECTION_KEYS = new Set(["name", "title", "idStrategy", "timestamps", "versioned", "singleton", "fields", "indexes"]);
+const INDEX_KEYS = new Set(["fields", "unique"]);
+
+const TYPE_EXTRA_KEYS: Record<string, string[]> = {
+	string: ["format", "minLength", "maxLength"],
+	text: ["format", "minLength", "maxLength"],
+	decimal: ["precision", "scale"],
+	integer: ["minimum", "maximum"],
+	money: ["minimum", "maximum", "currency", "currencyField"],
+	enum: ["options"],
+	json: ["schema"],
+	belongsTo: ["target", "foreignKey", "onDelete"],
+	manyToMany: ["target", "through"]
+};
+
+function allowedFieldKeys(type: string): ReadonlySet<string> {
+	const keys = new Set(["name", "title", "type", "required"]);
+	if (type !== "manyToMany") { keys.add("nullable"); keys.add("unique"); }
+	if (type !== "belongsTo" && type !== "manyToMany") keys.add("default");
+	for (const k of TYPE_EXTRA_KEYS[type] ?? []) keys.add(k);
+	return keys;
+}
+
+function validateNumericField(f: Record<string, unknown>, fPath: string, issues: EntityGateIssue[]): void {
+	if (f.type === "integer" || f.type === "money") {
+		if (f.minimum !== undefined && !isPortableInt(f.minimum)) issues.push({ code: "invalid_integer", path: `${fPath}/minimum`, message: "minimum must be a portable integer" });
+		if (f.maximum !== undefined && !isPortableInt(f.maximum)) issues.push({ code: "invalid_integer", path: `${fPath}/maximum`, message: "maximum must be a portable integer" });
+		if (isPortableInt(f.minimum) && isPortableInt(f.maximum) && f.minimum > f.maximum) issues.push({ code: "invalid_bounds", path: fPath, message: "minimum cannot exceed maximum" });
+		if (f.default !== undefined && f.default !== null && !isPortableInt(f.default)) issues.push({ code: "invalid_default", path: `${fPath}/default`, message: `Default for ${String(f.type)} must be a portable integer` });
+	}
+	if (f.type === "decimal") {
+		if (!isPortableInt(f.precision) || f.precision < 1 || f.precision > 38) issues.push({ code: "invalid_decimal", path: `${fPath}/precision`, message: "decimal precision must be 1..38" });
+		if (!isPortableInt(f.scale) || f.scale < 0 || f.scale > 38) issues.push({ code: "invalid_decimal", path: `${fPath}/scale`, message: "decimal scale must be 0..38" });
+		if (isPortableInt(f.precision) && isPortableInt(f.scale) && f.scale > f.precision) issues.push({ code: "invalid_decimal", path: fPath, message: "decimal scale cannot exceed precision" });
+	}
+	if (f.type === "money") {
+		const hasCur = f.currency !== undefined;
+		if (hasCur === (f.currencyField !== undefined)) issues.push({ code: "invalid_money_currency", path: fPath, message: "money must declare exactly one of currency or currencyField" });
+		if (hasCur && (typeof f.currency !== "string" || !ISO_CURRENCY_RE.test(f.currency))) issues.push({ code: "invalid_money_currency", path: `${fPath}/currency`, message: "currency must be a 3-letter ISO 4217 code" });
+	}
+}
+
+function validateEnumAndRelations(
+	f: Record<string, unknown>,
+	fPath: string,
+	targets: ReadonlySet<string>,
+	tableNames: Set<string>,
+	usedFieldNames: Set<string>,
+	issues: EntityGateIssue[]
+): void {
+	if (f.type === "enum") {
+		if (!Array.isArray(f.options) || f.options.length === 0) {
+			issues.push({ code: "invalid_enum", path: `${fPath}/options`, message: "enum requires non-empty options" });
+		} else {
+			const vals = new Set<string>();
+			for (let oi = 0; oi < f.options.length; oi++) {
+				const opt = f.options[oi];
+				const oPath = `${fPath}/options/${oi}`;
+				if (!isRecord(opt) || typeof opt.value !== "string" || opt.value.length === 0 || opt.value.includes("\0")) {
+					issues.push({ code: "invalid_enum_option", path: oPath, message: "enum option must have a non-empty value" });
+					continue;
+				}
+				for (const ok of Object.keys(opt)) {
+					if (ok !== "value" && ok !== "label") issues.push({ code: "unknown_property", path: `${oPath}/${ok}`, message: `Unknown enum option property "${ok}"` });
+				}
+				if (vals.has(opt.value)) issues.push({ code: "duplicate_enum_option", path: oPath, message: `Duplicate enum option "${opt.value}"` });
+				vals.add(opt.value);
+			}
+		}
+	}
+	if (f.type === "belongsTo") {
+		if (typeof f.target !== "string" || !targets.has(f.target)) issues.push({ code: "unknown_target", path: `${fPath}/target`, message: `belongsTo target "${String(f.target)}" does not exist` });
+		if (typeof f.foreignKey !== "string" || !NAME_RE.test(f.foreignKey)) issues.push({ code: "invalid_foreign_key", path: `${fPath}/foreignKey`, message: "belongsTo requires a valid foreignKey" });
+		else if (usedFieldNames.has(f.foreignKey.toLowerCase())) issues.push({ code: "duplicate_field", path: `${fPath}/foreignKey`, message: `foreignKey "${f.foreignKey}" collides` });
+		else usedFieldNames.add(f.foreignKey.toLowerCase());
+		if (typeof f.onDelete !== "string" || !VALID_ON_DELETE.has(f.onDelete)) issues.push({ code: "invalid_on_delete", path: `${fPath}/onDelete`, message: 'onDelete must be "restrict", "cascade", or "setNull"' });
+		else if (f.onDelete === "setNull" && f.nullable !== true) issues.push({ code: "invalid_on_delete", path: `${fPath}/onDelete`, message: 'onDelete "setNull" requires nullable: true' });
+	}
+	if (f.type === "manyToMany") {
+		if (typeof f.target !== "string" || !targets.has(f.target)) issues.push({ code: "unknown_target", path: `${fPath}/target`, message: `manyToMany target "${String(f.target)}" does not exist` });
+		if (typeof f.through !== "string" || !NAME_RE.test(f.through)) issues.push({ code: "invalid_through", path: `${fPath}/through`, message: "manyToMany requires a valid through table" });
+		else if (tableNames.has(f.through.toLowerCase())) issues.push({ code: "duplicate_collection", path: `${fPath}/through`, message: `through table "${f.through}" collides` });
+		else tableNames.add(f.through.toLowerCase());
+	}
+}
+
+function validateField(
+	f: unknown,
+	fPath: string,
+	targets: ReadonlySet<string>,
+	tableNames: Set<string>,
+	usedFieldNames: Set<string>,
+	fieldsByName: Map<string, Record<string, unknown>>,
+	issues: EntityGateIssue[]
+): void {
+	if (!isRecord(f)) { issues.push({ code: "invalid_field", path: fPath, message: "Field must be an object" }); return; }
+	if (typeof f.name !== "string" || !NAME_RE.test(f.name)) issues.push({ code: "invalid_name", path: `${fPath}/name`, message: "Field name invalid" });
+	else if (usedFieldNames.has(f.name.toLowerCase())) issues.push({ code: "duplicate_field", path: `${fPath}/name`, message: `Duplicate or reserved field "${f.name}"` });
+	else { usedFieldNames.add(f.name.toLowerCase()); fieldsByName.set(f.name, f); }
+	if (typeof f.type !== "string" || !VALID_FIELD_TYPES.has(f.type)) {
+		issues.push({ code: "invalid_field_type", path: `${fPath}/type`, message: `Unknown field type "${String(f.type)}"` });
+		return;
+	}
+	checkUnknownKeys(f, allowedFieldKeys(f.type), fPath, issues);
+	if (f.title !== undefined && (typeof f.title !== "string" || f.title.length === 0)) issues.push({ code: "invalid_title", path: `${fPath}/title`, message: "Field title must be non-empty" });
+	for (const bKey of ["required", "nullable", "unique"]) {
+		if (f[bKey] !== undefined && typeof f[bKey] !== "boolean") issues.push({ code: "invalid_boolean", path: `${fPath}/${bKey}`, message: `${bKey} must be a boolean` });
+	}
+	if (f.required === true && f.default !== undefined) issues.push({ code: "required_with_default", path: fPath, message: "A required field cannot declare a default" });
+	if (f.format !== undefined) {
+		const allowedFor = typeof f.format === "string" ? FORMAT_ALLOWED_TYPES.get(f.format) : undefined;
+		if (!allowedFor || !allowedFor.has(f.type)) issues.push({ code: "invalid_format", path: `${fPath}/format`, message: `Format "${String(f.format)}" invalid for "${f.type}"` });
+	}
+	if (f.minLength !== undefined && (!isPortableInt(f.minLength) || f.minLength < 0)) issues.push({ code: "invalid_integer", path: `${fPath}/minLength`, message: "minLength must be >= 0 portable int" });
+	if (f.maxLength !== undefined && (!isPortableInt(f.maxLength) || f.maxLength < 1)) issues.push({ code: "invalid_integer", path: `${fPath}/maxLength`, message: "maxLength must be >= 1 portable int" });
+	if (isPortableInt(f.minLength) && isPortableInt(f.maxLength) && f.minLength > f.maxLength) issues.push({ code: "invalid_bounds", path: fPath, message: "minLength cannot exceed maxLength" });
+	validateNumericField(f, fPath, issues);
+	validateEnumAndRelations(f, fPath, targets, tableNames, usedFieldNames, issues);
+}
+
+function validateIndexes(
+	col: Record<string, unknown>,
+	cPath: string,
+	fieldsByName: ReadonlyMap<string, Record<string, unknown>>,
+	issues: EntityGateIssue[]
+): void {
+	if (col.indexes === undefined) return;
+	if (!Array.isArray(col.indexes)) { issues.push({ code: "invalid_indexes", path: `${cPath}/indexes`, message: "indexes must be an array" }); return; }
+	const seenIdx = new Set<string>();
+	for (let ii = 0; ii < col.indexes.length; ii++) {
+		const idx = col.indexes[ii];
+		const iPath = `${cPath}/indexes/${ii}`;
+		if (!isRecord(idx)) { issues.push({ code: "invalid_index", path: iPath, message: "Index must be an object" }); continue; }
+		checkUnknownKeys(idx, INDEX_KEYS, iPath, issues);
+		if (!Array.isArray(idx.fields) || idx.fields.length === 0 || idx.fields.length > 32) {
+			issues.push({ code: "invalid_index_fields", path: `${iPath}/fields`, message: "Index fields must have 1..32 items" });
+			continue;
+		}
+		const keyParts: string[] = [];
+		const localSet = new Set<string>();
+		for (const fname of idx.fields) {
+			if (typeof fname !== "string" || !fieldsByName.has(fname)) issues.push({ code: "unknown_index_field", path: `${iPath}/fields`, message: `Unknown index field "${String(fname)}"` });
+			else {
+				if (localSet.has(fname)) issues.push({ code: "duplicate_index_field", path: `${iPath}/fields`, message: `Duplicate index field "${fname}"` });
+				localSet.add(fname);
+				keyParts.push(fname);
+			}
+		}
+		const idxKey = keyParts.join(",");
+		if (seenIdx.has(idxKey)) issues.push({ code: "duplicate_index", path: iPath, message: `Duplicate index [${idxKey}]` });
+		seenIdx.add(idxKey);
+	}
+}
+
+/** Validate an Entity v3 model offline against vendored urn:smarty-cab:entity:3 rules and portable bounds. */
+function entityModelV3Issues(input: unknown): EntityGateIssue[] {
+	const issues: EntityGateIssue[] = [];
+	if (!isRecord(input)) return [{ code: "invalid_type", path: "", message: "Entity model must be a JSON object" }];
+	checkUnknownKeys(input, TOP_KEYS, "", issues);
+	if (input.$schema !== undefined && input.$schema !== ENTITY_V3_SCHEMA_URI) issues.push({ code: "invalid_schema_uri", path: "/$schema", message: `$schema must be "${ENTITY_V3_SCHEMA_URI}"` });
+	if (input.version !== ENTITY_V3_VERSION) issues.push({ code: "invalid_version", path: "/version", message: "version must be 3" });
+	if (typeof input.name !== "string" || !NAME_RE.test(input.name)) issues.push({ code: "invalid_name", path: "/name", message: "name invalid" });
+	if (!Array.isArray(input.collections) || input.collections.length === 0) {
+		issues.push({ code: "invalid_collections", path: "/collections", message: "collections must be a non-empty array" });
+		return issues;
+	}
+
+	const tableNames = new Set<string>(RESERVED_GLOBAL);
+	const targets = new Set<string>();
+	const parsed: Array<{ idx: number; obj: Record<string, unknown> }> = [];
+	for (let ci = 0; ci < input.collections.length; ci++) {
+		const col = input.collections[ci];
+		const cPath = `/collections/${ci}`;
+		if (!isRecord(col)) { issues.push({ code: "invalid_collection", path: cPath, message: "Collection must be an object" }); continue; }
+		checkUnknownKeys(col, COLLECTION_KEYS, cPath, issues);
+		if (typeof col.name !== "string" || !NAME_RE.test(col.name)) issues.push({ code: "invalid_name", path: `${cPath}/name`, message: "Collection name invalid" });
+		else if (tableNames.has(col.name.toLowerCase())) issues.push({ code: "duplicate_collection", path: `${cPath}/name`, message: `Duplicate or reserved table "${col.name}"` });
+		else { tableNames.add(col.name.toLowerCase()); targets.add(col.name); }
+		if (col.title !== undefined && (typeof col.title !== "string" || col.title.length === 0)) issues.push({ code: "invalid_title", path: `${cPath}/title`, message: "title must be non-empty" });
+		if (typeof col.idStrategy !== "string" || !VALID_ID_STRATEGIES.has(col.idStrategy)) issues.push({ code: "invalid_id_strategy", path: `${cPath}/idStrategy`, message: 'idStrategy must be "integer" or "ulid"' });
+		for (const flag of ["timestamps", "versioned", "singleton"]) {
+			if (col[flag] !== undefined && typeof col[flag] !== "boolean") issues.push({ code: "invalid_boolean", path: `${cPath}/${flag}`, message: `${flag} must be a boolean` });
+		}
+		if (!Array.isArray(col.fields) || col.fields.length === 0) { issues.push({ code: "invalid_fields", path: `${cPath}/fields`, message: "fields must be a non-empty array" }); continue; }
+		parsed.push({ idx: ci, obj: col });
+	}
+
+	for (const { idx: ci, obj: col } of parsed) {
+		const cPath = `/collections/${ci}`;
+		const fieldsArr = Array.isArray(col.fields) ? col.fields : [];
+		const usedFieldNames = new Set<string>(RESERVED_FIELDS);
+		const fieldsByName = new Map<string, Record<string, unknown>>();
+		for (let fi = 0; fi < fieldsArr.length; fi++) validateField(fieldsArr[fi], `${cPath}/fields/${fi}`, targets, tableNames, usedFieldNames, fieldsByName, issues);
+		for (let fi = 0; fi < fieldsArr.length; fi++) {
+			const f = fieldsArr[fi];
+			if (!isRecord(f) || f.type !== "money" || typeof f.currencyField !== "string") continue;
+			const cur = fieldsByName.get(f.currencyField);
+			if (!cur || (cur.type !== "enum" && cur.type !== "string")) issues.push({ code: "invalid_currency_field", path: `${cPath}/fields/${fi}/currencyField`, message: `Invalid currencyField "${f.currencyField}"` });
+		}
+		validateIndexes(col, cPath, fieldsByName, issues);
+	}
+	return issues;
+}
+
+exports["entityModelV3Issues"] = entityModelV3Issues;
+
+});
+
+__def("packages/page-contract/src/entity/fingerprint.ts", function (exports) {
+const { isRecord } = __req("packages/page-contract/src/entity/types.ts");
+const UTF8 = new TextEncoder();
+
+function compareUtf8(a: string, b: string): number {
+	const ba = UTF8.encode(a);
+	const bb = UTF8.encode(b);
+	const len = Math.min(ba.length, bb.length);
+	for (let i = 0; i < len; i++) {
+		const diff = (ba[i] ?? 0) - (bb[i] ?? 0);
+		if (diff !== 0) return diff;
+	}
+	return ba.length - bb.length;
+}
+
+function canonicalJson(v: unknown): string {
+	if (Array.isArray(v)) return "[" + v.map(canonicalJson).join(",") + "]";
+	if (!isRecord(v)) return JSON.stringify(v);
+	const keys = Object.keys(v).sort(compareUtf8);
+	return "{" + keys.map((k) => JSON.stringify(k) + ":" + canonicalJson(v[k])).join(",") + "}";
+}
+
+const SHA256_K = new Uint32Array([
+	0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+	0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+	0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+	0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+	0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+	0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+	0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+	0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+]);
+
+function sha256Hex(input: string): string {
+	const data = UTF8.encode(input);
+	const bitLen = data.length * 8;
+	const paddedLen = Math.ceil((data.length + 9) / 64) * 64;
+	const buf = new Uint8Array(paddedLen);
+	buf.set(data);
+	buf[data.length] = 0x80;
+	const view = new DataView(buf.buffer);
+	view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+	view.setUint32(paddedLen - 4, bitLen >>> 0, false);
+
+	const h = new Uint32Array([
+		0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+		0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+	]);
+	const w = new Uint32Array(64);
+	for (let offset = 0; offset < paddedLen; offset += 64) {
+		for (let i = 0; i < 16; i++) w[i] = view.getUint32(offset + i * 4, false);
+		for (let i = 16; i < 64; i++) {
+			const w15 = w[i - 15] ?? 0;
+			const w2 = w[i - 2] ?? 0;
+			const s0 = ((w15 >>> 7) | (w15 << 25)) ^ ((w15 >>> 18) | (w15 << 14)) ^ (w15 >>> 3);
+			const s1 = ((w2 >>> 17) | (w2 << 15)) ^ ((w2 >>> 19) | (w2 << 13)) ^ (w2 >>> 10);
+			w[i] = ((w[i - 16] ?? 0) + s0 + (w[i - 7] ?? 0) + s1) >>> 0;
+		}
+		let [a, b, c, d, e, f, g, hh] = [h[0]!, h[1]!, h[2]!, h[3]!, h[4]!, h[5]!, h[6]!, h[7]!];
+		for (let i = 0; i < 64; i++) {
+			const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+			const ch = (e & f) ^ (~e & g);
+			const t1 = (hh + S1 + ch + (SHA256_K[i] ?? 0) + (w[i] ?? 0)) >>> 0;
+			const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+			const maj = (a & b) ^ (a & c) ^ (b & c);
+			const t2 = (S0 + maj) >>> 0;
+			hh = g;
+			g = f;
+			f = e;
+			e = (d + t1) >>> 0;
+			d = c;
+			c = b;
+			b = a;
+			a = (t1 + t2) >>> 0;
+		}
+		const vals = [a, b, c, d, e, f, g, hh];
+		for (let i = 0; i < 8; i++) h[i] = ((h[i] ?? 0) + (vals[i] ?? 0)) >>> 0;
+	}
+	return Array.from(h, (n) => n.toString(16).padStart(8, "0")).join("");
+}
+
+function normalizeCollection(col: Record<string, unknown>, byName: (a: unknown, b: unknown) => number): void {
+	delete col.title;
+	for (const key of ["timestamps", "versioned", "singleton"]) {
+		if (col[key] === false) delete col[key];
+	}
+	if (!Array.isArray(col.indexes) || col.indexes.length === 0) {
+		delete col.indexes;
+	} else {
+		for (const idx of col.indexes) {
+			if (isRecord(idx) && idx.unique === false) delete idx.unique;
+		}
+		col.indexes.sort((a: unknown, b: unknown) => {
+			const fa = isRecord(a) && Array.isArray(a.fields) ? a.fields.join(",") : "";
+			const fb = isRecord(b) && Array.isArray(b.fields) ? b.fields.join(",") : "";
+			return compareUtf8(fa, fb);
+		});
+	}
+	if (Array.isArray(col.fields)) {
+		for (const f of col.fields) {
+			if (!isRecord(f)) continue;
+			delete f.title;
+			for (const key of ["required", "nullable", "unique"]) {
+				if (f[key] === false) delete f[key];
+			}
+			if (f.minLength === 0) delete f.minLength;
+			if (Array.isArray(f.options)) {
+				f.options.sort((a: unknown, b: unknown) => {
+					const va = isRecord(a) && typeof a.value === "string" ? a.value : "";
+					const vb = isRecord(b) && typeof b.value === "string" ? b.value : "";
+					return compareUtf8(va, vb);
+				});
+				for (const opt of f.options) if (isRecord(opt)) delete opt.label;
+			}
+		}
+		col.fields.sort(byName);
+	}
+}
+
+function entityFingerprintV3(model: EntityModelV3): string {
+	const clone: unknown = structuredClone(model);
+	if (!isRecord(clone) || !Array.isArray(clone.collections)) throw new Error("Invalid Entity model");
+	delete clone.$schema;
+	const byName = (a: unknown, b: unknown): number => {
+		const na = isRecord(a) && typeof a.name === "string" ? a.name : "";
+		const nb = isRecord(b) && typeof b.name === "string" ? b.name : "";
+		return compareUtf8(na, nb);
+	};
+	clone.collections.sort(byName);
+	for (const col of clone.collections) if (isRecord(col)) normalizeCollection(col, byName);
+	return "3:" + sha256Hex(canonicalJson(clone));
+}
+
+exports["entityFingerprintV3"] = entityFingerprintV3;
+
+});
+
+__def("packages/page-contract/src/entity/site-graph.ts", function (exports) {
+const { checkUnknownKeys, isPortableInt, isRecord } = __req("packages/page-contract/src/entity/types.ts");
+const GRAPH_KEYS = new Set(["schemaVersion", "homePath", "routes", "navigation"]);
+const ROUTE_KEYS = new Set(["path", "pageSlug", "title", "kind", "collection", "slugParam", "parentPath"]);
+const NAV_KEYS = new Set(["label", "path", "order"]);
+const MUTATION_KEYS = new Set(["kind", "collection", "endpoint", "honeypotField", "submitLabel", "successMessage", "fields"]);
+const MUTATION_FIELD_KEYS = new Set(["name", "label", "inputType", "required"]);
+
+const VALID_ROUTE_KINDS = new Set(["static", "collection-list", "collection-detail"]);
+const VALID_INPUT_TYPES = new Set(["text", "email", "tel", "textarea"]);
+const ROUTE_PATH_RE = /^\/(?:[a-z0-9:_-]+(?:\/[a-z0-9:_-]+)*)?$/;
+
+function detectParentCycles(parents: ReadonlyMap<string, string>, issues: EntityGateIssue[]): void {
+	for (const start of parents.keys()) {
+		const seen = new Set<string>([start]);
+		let cur = parents.get(start);
+		while (cur !== undefined) {
+			if (seen.has(cur)) {
+				issues.push({ code: "route_cycle", path: `/siteGraph/routes`, message: `Parent route cycle detected at "${start}"` });
+				break;
+			}
+			seen.add(cur);
+			cur = parents.get(cur);
+		}
+	}
+}
+
+function validateRoute(
+	raw: unknown,
+	idx: number,
+	collectionsByName: ReadonlyMap<string, EntityCollection>,
+	knownPageSlugs: ReadonlySet<string> | undefined,
+	seenPaths: Set<string>,
+	parents: Map<string, string>,
+	issues: EntityGateIssue[]
+): void {
+	const rPath = `/siteGraph/routes/${idx}`;
+	if (!isRecord(raw)) {
+		issues.push({ code: "invalid_route", path: rPath, message: "Route must be an object" });
+		return;
+	}
+	checkUnknownKeys(raw, ROUTE_KEYS, rPath, issues);
+	if (typeof raw.path !== "string" || !ROUTE_PATH_RE.test(raw.path)) {
+		issues.push({ code: "invalid_route_path", path: `${rPath}/path`, message: "Route path must start with / and use lowercase segments" });
+	} else if (seenPaths.has(raw.path)) {
+		issues.push({ code: "duplicate_route", path: `${rPath}/path`, message: `Duplicate route path "${raw.path}"` });
+	} else {
+		seenPaths.add(raw.path);
+	}
+	if (typeof raw.pageSlug !== "string" || raw.pageSlug.length === 0) {
+		issues.push({ code: "invalid_page_slug", path: `${rPath}/pageSlug`, message: "pageSlug must be non-empty" });
+	} else if (knownPageSlugs && !knownPageSlugs.has(raw.pageSlug)) {
+		issues.push({ code: "unknown_page_slug", path: `${rPath}/pageSlug`, message: `Unknown pageSlug "${raw.pageSlug}"` });
+	}
+	if (typeof raw.title !== "string" || raw.title.length === 0) {
+		issues.push({ code: "invalid_title", path: `${rPath}/title`, message: "Route title must be non-empty" });
+	}
+	const kind = typeof raw.kind === "string" && VALID_ROUTE_KINDS.has(raw.kind) ? raw.kind : null;
+	if (!kind) {
+		issues.push({ code: "invalid_route_kind", path: `${rPath}/kind`, message: 'kind must be "static", "collection-list", or "collection-detail"' });
+	}
+	if (kind === "collection-list" || kind === "collection-detail") {
+		if (typeof raw.collection !== "string" || !collectionsByName.has(raw.collection)) {
+			issues.push({ code: "unknown_collection", path: `${rPath}/collection`, message: `Route collection "${String(raw.collection)}" not found` });
+		}
+	}
+	if (kind === "collection-detail") {
+		if (typeof raw.slugParam !== "string" || raw.slugParam.length === 0) {
+			issues.push({ code: "invalid_slug_param", path: `${rPath}/slugParam`, message: "collection-detail route requires slugParam" });
+		} else if (typeof raw.path === "string" && !raw.path.includes(`:${raw.slugParam}`)) {
+			issues.push({ code: "invalid_slug_param", path: `${rPath}/path`, message: `Route path must contain ":${raw.slugParam}"` });
+		}
+	}
+	if (raw.parentPath !== undefined) {
+		if (typeof raw.parentPath !== "string" || !ROUTE_PATH_RE.test(raw.parentPath)) {
+			issues.push({ code: "invalid_parent_path", path: `${rPath}/parentPath`, message: "parentPath must be a valid route path" });
+		} else if (typeof raw.path === "string") {
+			parents.set(raw.path, raw.parentPath);
+		}
+	}
+}
+
+/** Validate SiteGraphV1 routes, parent hierarchy acyclicity, and navigation targets. */
+function siteGraphIssues(
+	graph: unknown,
+	model: EntityModelV3,
+	knownPageSlugs?: ReadonlySet<string>
+): EntityGateIssue[] {
+	if (!isRecord(graph)) return [{ code: "invalid_site_graph", path: "/siteGraph", message: "siteGraph must be an object" }];
+	const issues: EntityGateIssue[] = [];
+	checkUnknownKeys(graph, GRAPH_KEYS, "/siteGraph", issues);
+	if (graph.schemaVersion !== 1) {
+		issues.push({ code: "invalid_schema_version", path: "/siteGraph/schemaVersion", message: "siteGraph schemaVersion must be 1" });
+	}
+	if (graph.homePath !== "/") {
+		issues.push({ code: "invalid_home_path", path: "/siteGraph/homePath", message: 'siteGraph homePath must be "/"' });
+	}
+	if (!Array.isArray(graph.routes) || graph.routes.length === 0) {
+		issues.push({ code: "invalid_routes", path: "/siteGraph/routes", message: "siteGraph routes must be a non-empty array" });
+		return issues;
+	}
+	const collectionsByName = new Map(model.collections.map((c) => [c.name, c]));
+	const seenPaths = new Set<string>();
+	const parents = new Map<string, string>();
+	for (let i = 0; i < graph.routes.length; i++) {
+		validateRoute(graph.routes[i], i, collectionsByName, knownPageSlugs, seenPaths, parents, issues);
+	}
+	if (!seenPaths.has("/")) {
+		issues.push({ code: "missing_home_route", path: "/siteGraph/routes", message: 'siteGraph must define the "/" home route' });
+	}
+	for (const [child, parent] of parents.entries()) {
+		if (!seenPaths.has(parent)) {
+			issues.push({ code: "unknown_parent_route", path: "/siteGraph/routes", message: `Route "${child}" references unknown parent "${parent}"` });
+		}
+	}
+	detectParentCycles(parents, issues);
+
+	if (!Array.isArray(graph.navigation)) {
+		issues.push({ code: "invalid_navigation", path: "/siteGraph/navigation", message: "navigation must be an array" });
+		return issues;
+	}
+	for (let i = 0; i < graph.navigation.length; i++) {
+		const nav = graph.navigation[i];
+		const nPath = `/siteGraph/navigation/${i}`;
+		if (!isRecord(nav)) {
+			issues.push({ code: "invalid_nav_item", path: nPath, message: "Navigation item must be an object" });
+			continue;
+		}
+		checkUnknownKeys(nav, NAV_KEYS, nPath, issues);
+		if (typeof nav.label !== "string" || nav.label.length === 0) {
+			issues.push({ code: "invalid_nav_label", path: `${nPath}/label`, message: "Navigation label must be non-empty" });
+		}
+		if (typeof nav.path !== "string" || !seenPaths.has(nav.path)) {
+			issues.push({ code: "unknown_nav_target", path: `${nPath}/path`, message: `Navigation target "${String(nav.path)}" does not exist in routes` });
+		}
+		if (nav.order !== undefined && !isPortableInt(nav.order)) {
+			issues.push({ code: "invalid_integer", path: `${nPath}/order`, message: "Navigation order must be a portable integer" });
+		}
+	}
+	return issues;
+}
+
+function validateOneMutation(
+	id: string,
+	raw: unknown,
+	collectionsByName: ReadonlyMap<string, EntityCollection>,
+	issues: EntityGateIssue[]
+): void {
+	const mPath = `/mutations/${id}`;
+	if (!isRecord(raw)) {
+		issues.push({ code: "invalid_mutation", path: mPath, message: "Mutation binding must be an object" });
+		return;
+	}
+	checkUnknownKeys(raw, MUTATION_KEYS, mPath, issues);
+	if (raw.kind !== "lead-form-simple") {
+		issues.push({ code: "invalid_mutation_kind", path: `${mPath}/kind`, message: 'Unsupported mutation kind (expected "lead-form-simple")' });
+	}
+	const col = typeof raw.collection === "string" ? collectionsByName.get(raw.collection) : undefined;
+	if (!col) {
+		issues.push({ code: "unknown_collection", path: `${mPath}/collection`, message: `Mutation collection "${String(raw.collection)}" not found` });
+		return;
+	}
+	if (typeof raw.endpoint !== "string" || !ROUTE_PATH_RE.test(raw.endpoint)) {
+		issues.push({ code: "invalid_endpoint", path: `${mPath}/endpoint`, message: "Mutation endpoint must be a valid /path" });
+	}
+	if (typeof raw.submitLabel !== "string" || raw.submitLabel.length === 0) {
+		issues.push({ code: "invalid_label", path: `${mPath}/submitLabel`, message: "submitLabel must be non-empty" });
+	}
+	if (typeof raw.successMessage !== "string" || raw.successMessage.length === 0) {
+		issues.push({ code: "invalid_label", path: `${mPath}/successMessage`, message: "successMessage must be non-empty" });
+	}
+	const colFields = new Map(col.fields.map((f) => [f.name, f]));
+	if (raw.honeypotField !== undefined) {
+		if (typeof raw.honeypotField !== "string" || raw.honeypotField.length === 0) {
+			issues.push({ code: "invalid_honeypot", path: `${mPath}/honeypotField`, message: "honeypotField must be non-empty" });
+		} else if (colFields.has(raw.honeypotField)) {
+			issues.push({ code: "honeypot_collision", path: `${mPath}/honeypotField`, message: `honeypotField "${raw.honeypotField}" collides with a collection field` });
+		}
+	}
+	if (!Array.isArray(raw.fields) || raw.fields.length === 0) {
+		issues.push({ code: "invalid_mutation_fields", path: `${mPath}/fields`, message: "Mutation fields must be a non-empty array" });
+		return;
+	}
+	const covered = new Set<string>();
+	for (let i = 0; i < raw.fields.length; i++) {
+		const f = raw.fields[i];
+		const fPath = `${mPath}/fields/${i}`;
+		if (!isRecord(f)) {
+			issues.push({ code: "invalid_mutation_field", path: fPath, message: "Mutation field must be an object" });
+			continue;
+		}
+		checkUnknownKeys(f, MUTATION_FIELD_KEYS, fPath, issues);
+		if (typeof f.name !== "string" || !colFields.has(f.name)) {
+			issues.push({ code: "unknown_entity_field", path: `${fPath}/name`, message: `Field "${String(f.name)}" not found on "${col.name}"` });
+		} else {
+			covered.add(f.name);
+		}
+		if (typeof f.label !== "string" || f.label.length === 0) {
+			issues.push({ code: "invalid_label", path: `${fPath}/label`, message: "Field label must be non-empty" });
+		}
+		if (typeof f.inputType !== "string" || !VALID_INPUT_TYPES.has(f.inputType)) {
+			issues.push({ code: "invalid_input_type", path: `${fPath}/inputType`, message: "Invalid inputType" });
+		}
+		if (f.required !== undefined && typeof f.required !== "boolean") {
+			issues.push({ code: "invalid_boolean", path: `${fPath}/required`, message: "required must be a boolean" });
+		}
+	}
+	for (const cf of col.fields) {
+		if (cf.required === true && cf.default === undefined && !covered.has(cf.name)) {
+			issues.push({ code: "missing_required_field", path: `${mPath}/fields`, message: `Form for "${col.name}" must include required field "${cf.name}"` });
+		}
+	}
+}
+
+/** Validate ext.entity.mutations (e.g., lead-form-simple targeting leads). */
+function entityMutationIssues(mutations: unknown, model: EntityModelV3): EntityGateIssue[] {
+	if (!isRecord(mutations)) return [{ code: "invalid_mutations", path: "/mutations", message: "mutations must be an object" }];
+	const issues: EntityGateIssue[] = [];
+	const collectionsByName = new Map(model.collections.map((c) => [c.name, c]));
+	for (const [id, raw] of Object.entries(mutations)) {
+		validateOneMutation(id, raw, collectionsByName, issues);
+	}
+	return issues;
+}
+
+exports["siteGraphIssues"] = siteGraphIssues;
+exports["entityMutationIssues"] = entityMutationIssues;
+
+});
+
+__def("packages/page-contract/src/entity/bindings.ts", function (exports) {
+const { entityFingerprintV3 } = __req("packages/page-contract/src/entity/fingerprint.ts");
+const { entityMutationIssues, siteGraphIssues } = __req("packages/page-contract/src/entity/site-graph.ts");
+const { ENTITY_V3_SCHEMA_URI, ENTITY_V3_VERSION, NAME_RE, VALID_FIELD_TYPES, checkUnknownKeys, isPortableInt, isRecord } = __req("packages/page-contract/src/entity/types.ts");
+const { entityModelV3Issues } = __req("packages/page-contract/src/entity/validate.ts");
+const VALID_BINDING_MODES = new Set<string>(["singleton", "record", "collection"]);
+const SYSTEM_ORDER_COLUMNS = new Set(["id", "created_at", "updated_at", "published_at"]);
+const EXT_KEYS = new Set(["schemaVersion", "model", "fingerprint", "bindings", "siteGraph", "mutations"]);
+const BINDING_KEYS = new Set(["mode", "collection", "query", "map"]);
+const QUERY_KEYS = new Set(["status", "orderBy", "desc", "limit", "slugParam"]);
+
+const MONEY_EXPR_RE = /^money\(([a-z][A-Za-z0-9]{0,39}),\s*([a-z][A-Za-z0-9]{0,39}|"[A-Z]{3}")\)$/;
+const MEDIA_EXPR_RE = /^media\(([a-z][A-Za-z0-9]{0,39})\)\.(file|alt)$/;
+const DATE_EXPR_RE = /^date\(([a-z][A-Za-z0-9]{0,39})\)$/;
+const HREF_EXPR_RE = /^href\("([^"]*)",\s*([a-z][A-Za-z0-9]{0,39})\)$/;
+
+function narrowFieldType(t: string): EntityFieldType {
+	switch (t) {
+		case "string": return "string";
+		case "text": return "text";
+		case "integer": return "integer";
+		case "decimal": return "decimal";
+		case "money": return "money";
+		case "boolean": return "boolean";
+		case "date": return "date";
+		case "datetime": return "datetime";
+		case "timestamp": return "timestamp";
+		case "enum": return "enum";
+		case "json": return "json";
+		case "belongsTo": return "belongsTo";
+		default: return "manyToMany";
+	}
+}
+
+function extractField(f: Record<string, unknown>): EntityField | null {
+	if (typeof f.name !== "string" || typeof f.type !== "string" || !VALID_FIELD_TYPES.has(f.type)) return null;
+	const out: EntityField = { name: f.name, type: narrowFieldType(f.type) };
+	if (typeof f.title === "string") out.title = f.title;
+	if (typeof f.required === "boolean") out.required = f.required;
+	if (typeof f.nullable === "boolean") out.nullable = f.nullable;
+	if (typeof f.unique === "boolean") out.unique = f.unique;
+	if (f.default !== undefined) out.default = f.default;
+	if (
+		f.format === "slug" || f.format === "email" || f.format === "url" ||
+		f.format === "color" || f.format === "markdown" || f.format === "media" || f.format === "file"
+	) out.format = f.format;
+	if (typeof f.minLength === "number") out.minLength = f.minLength;
+	if (typeof f.maxLength === "number") out.maxLength = f.maxLength;
+	if (typeof f.minimum === "number") out.minimum = f.minimum;
+	if (typeof f.maximum === "number") out.maximum = f.maximum;
+	if (typeof f.precision === "number") out.precision = f.precision;
+	if (typeof f.scale === "number") out.scale = f.scale;
+	if (typeof f.currency === "string") out.currency = f.currency;
+	if (typeof f.currencyField === "string") out.currencyField = f.currencyField;
+	if (Array.isArray(f.options)) {
+		out.options = f.options
+			.filter((o): o is Record<string, unknown> => isRecord(o) && typeof o.value === "string")
+			.map((o) => (typeof o.label === "string" ? { value: String(o.value), label: o.label } : { value: String(o.value) }));
+	}
+	if (isRecord(f.schema)) out.schema = f.schema;
+	if (typeof f.target === "string") out.target = f.target;
+	if (typeof f.foreignKey === "string") out.foreignKey = f.foreignKey;
+	if (f.onDelete === "restrict" || f.onDelete === "cascade" || f.onDelete === "setNull") out.onDelete = f.onDelete;
+	if (typeof f.through === "string") out.through = f.through;
+	return out;
+}
+
+function extractValidatedModel(raw: Record<string, unknown>): EntityModelV3 | null {
+	if (raw.version !== ENTITY_V3_VERSION || typeof raw.name !== "string" || !Array.isArray(raw.collections)) return null;
+	const collections: EntityCollection[] = [];
+	for (const c of raw.collections) {
+		if (!isRecord(c) || typeof c.name !== "string" || (c.idStrategy !== "integer" && c.idStrategy !== "ulid") || !Array.isArray(c.fields)) {
+			return null;
+		}
+		const fields: EntityField[] = [];
+		for (const f of c.fields) {
+			if (!isRecord(f)) return null;
+			const parsed = extractField(f);
+			if (!parsed) return null;
+			fields.push(parsed);
+		}
+		const colObj: EntityCollection = { name: c.name, idStrategy: c.idStrategy, fields };
+		if (typeof c.title === "string") colObj.title = c.title;
+		if (typeof c.timestamps === "boolean") colObj.timestamps = c.timestamps;
+		if (typeof c.versioned === "boolean") colObj.versioned = c.versioned;
+		if (typeof c.singleton === "boolean") colObj.singleton = c.singleton;
+		if (Array.isArray(c.indexes)) {
+			colObj.indexes = c.indexes
+				.filter((ix): ix is Record<string, unknown> => isRecord(ix) && Array.isArray(ix.fields))
+				.map((ix) => {
+					const idxFields = Array.isArray(ix.fields) ? ix.fields.filter((s): s is string => typeof s === "string") : [];
+					return typeof ix.unique === "boolean" ? { fields: idxFields, unique: ix.unique } : { fields: idxFields };
+				});
+		}
+		collections.push(colObj);
+	}
+	const out: EntityModelV3 = { version: ENTITY_V3_VERSION, name: raw.name, collections };
+	if (raw.$schema === ENTITY_V3_SCHEMA_URI) out.$schema = ENTITY_V3_SCHEMA_URI;
+	return out;
+}
+
+function validateSourceExpr(
+	expr: string,
+	col: EntityCollection,
+	collectionsByName: ReadonlyMap<string, EntityCollection>,
+	path: string,
+	issues: EntityGateIssue[]
+): void {
+	const fieldsByName = new Map(col.fields.map((f) => [f.name, f]));
+	if (NAME_RE.test(expr)) {
+		if (!fieldsByName.has(expr)) {
+			issues.push({ code: "unknown_entity_field", path, message: `Field "${expr}" not found on "${col.name}"` });
+		}
+		return;
+	}
+	const moneyMatch = MONEY_EXPR_RE.exec(expr);
+	if (moneyMatch) {
+		const amountField = fieldsByName.get(moneyMatch[1] ?? "");
+		if (!amountField || (amountField.type !== "money" && amountField.type !== "integer")) {
+			issues.push({ code: "invalid_formatter_field", path, message: `money() amount must be money or integer on "${col.name}"` });
+		}
+		const curArg = moneyMatch[2] ?? "";
+		if (!curArg.startsWith('"')) {
+			const curField = fieldsByName.get(curArg);
+			if (!curField || (curField.type !== "enum" && curField.type !== "string")) {
+				issues.push({ code: "invalid_formatter_field", path, message: `money() currency "${curArg}" invalid` });
+			}
+		}
+		return;
+	}
+	const mediaMatch = MEDIA_EXPR_RE.exec(expr);
+	if (mediaMatch) {
+		const relField = fieldsByName.get(mediaMatch[1] ?? "");
+		const attr = mediaMatch[2] ?? "";
+		if (!relField || relField.type !== "belongsTo" || !relField.target) {
+			issues.push({ code: "invalid_formatter_field", path, message: `media() field must be belongsTo on "${col.name}"` });
+			return;
+		}
+		const targetCol = collectionsByName.get(relField.target);
+		if (!targetCol || !targetCol.fields.some((f) => f.name === attr)) {
+			issues.push({ code: "invalid_formatter_field", path, message: `media() target "${relField.target}" lacks "${attr}"` });
+		}
+		return;
+	}
+	const dateMatch = DATE_EXPR_RE.exec(expr);
+	if (dateMatch) {
+		const f = fieldsByName.get(dateMatch[1] ?? "");
+		if (!f || (f.type !== "date" && f.type !== "datetime" && f.type !== "timestamp")) {
+			issues.push({ code: "invalid_formatter_field", path, message: `date() field must be date/datetime/timestamp on "${col.name}"` });
+		}
+		return;
+	}
+	const hrefMatch = HREF_EXPR_RE.exec(expr);
+	if (hrefMatch) {
+		const f = fieldsByName.get(hrefMatch[2] ?? "");
+		if (!f || f.type !== "string") {
+			issues.push({ code: "invalid_formatter_field", path, message: `href() field must be string on "${col.name}"` });
+		}
+		return;
+	}
+	issues.push({ code: "invalid_binding_expr", path, message: `Unsupported binding expression "${expr}"` });
+}
+
+function validateQuery(query: unknown, col: EntityCollection, qPath: string, issues: EntityGateIssue[]): void {
+	if (!isRecord(query)) {
+		issues.push({ code: "invalid_query", path: qPath, message: "query must be an object" });
+		return;
+	}
+	checkUnknownKeys(query, QUERY_KEYS, qPath, issues);
+	if (query.status !== undefined && typeof query.status !== "string") {
+		issues.push({ code: "invalid_query", path: `${qPath}/status`, message: "query.status must be a string" });
+	}
+	if (query.orderBy !== undefined) {
+		const ok = typeof query.orderBy === "string" && (SYSTEM_ORDER_COLUMNS.has(query.orderBy) || col.fields.some((f) => f.name === query.orderBy));
+		if (!ok) issues.push({ code: "invalid_query", path: `${qPath}/orderBy`, message: `Invalid orderBy "${String(query.orderBy)}"` });
+	}
+	if (query.desc !== undefined && typeof query.desc !== "boolean") {
+		issues.push({ code: "invalid_query", path: `${qPath}/desc`, message: "query.desc must be a boolean" });
+	}
+	if (query.limit !== undefined && (!isPortableInt(query.limit) || query.limit < 1)) {
+		issues.push({ code: "invalid_query", path: `${qPath}/limit`, message: "query.limit must be >= 1 portable int" });
+	}
+	if (query.slugParam !== undefined && (typeof query.slugParam !== "string" || query.slugParam.length === 0)) {
+		issues.push({ code: "invalid_query", path: `${qPath}/slugParam`, message: "query.slugParam must be non-empty" });
+	}
+}
+
+function validateTargetProp(target: string, shape: BlockPropShape, path: string, issues: EntityGateIssue[]): void {
+	const arrIdx = target.indexOf("[].");
+	if (arrIdx >= 0) {
+		const arrName = target.slice(0, arrIdx);
+		const subName = target.slice(arrIdx + 3);
+		const subProps = shape.arrayProps.get(arrName);
+		if (!subProps) issues.push({ code: "unknown_block_prop", path, message: `Block has no array prop "${arrName}"` });
+		else if (!subProps.has(subName)) issues.push({ code: "unknown_block_prop", path, message: `Array "${arrName}" has no "${subName}"` });
+		return;
+	}
+	if (!shape.scalarProps.has(target)) {
+		issues.push({ code: "unknown_block_prop", path, message: `Block has no scalar prop "${target}"` });
+	}
+}
+
+function validateOneBinding(
+	blockId: string,
+	rawBinding: unknown,
+	collectionsByName: ReadonlyMap<string, EntityCollection>,
+	resolveBlockProps: ((blockId: string) => BlockPropShape | null) | undefined,
+	issues: EntityGateIssue[]
+): void {
+	const bPath = `/bindings/${blockId}`;
+	if (!isRecord(rawBinding)) {
+		issues.push({ code: "invalid_binding", path: bPath, message: "Binding must be an object" });
+		return;
+	}
+	checkUnknownKeys(rawBinding, BINDING_KEYS, bPath, issues);
+	if (typeof rawBinding.mode !== "string" || !VALID_BINDING_MODES.has(rawBinding.mode)) {
+		issues.push({ code: "invalid_binding_mode", path: `${bPath}/mode`, message: 'mode must be "singleton", "record", or "collection"' });
+	}
+	const col = typeof rawBinding.collection === "string" ? collectionsByName.get(rawBinding.collection) : undefined;
+	if (!col) {
+		issues.push({ code: "unknown_collection", path: `${bPath}/collection`, message: `Unknown collection "${String(rawBinding.collection)}"` });
+		return;
+	}
+	if (rawBinding.query !== undefined) validateQuery(rawBinding.query, col, `${bPath}/query`, issues);
+	const blockShape = resolveBlockProps ? resolveBlockProps(blockId) : undefined;
+	if (resolveBlockProps && blockShape === null) {
+		issues.push({ code: "unknown_block", path: bPath, message: `Block "${blockId}" does not exist on page` });
+		return;
+	}
+	if (!isRecord(rawBinding.map) || Object.keys(rawBinding.map).length === 0) {
+		issues.push({ code: "invalid_map", path: `${bPath}/map`, message: "binding.map must be a non-empty object" });
+		return;
+	}
+	for (const [targetProp, sourceExpr] of Object.entries(rawBinding.map)) {
+		const mPath = `${bPath}/map/${targetProp}`;
+		if (typeof sourceExpr !== "string" || sourceExpr.length === 0) {
+			issues.push({ code: "invalid_binding_expr", path: mPath, message: "Source expression must be non-empty" });
+			continue;
+		}
+		if (blockShape) validateTargetProp(targetProp, blockShape, mPath, issues);
+		validateSourceExpr(sourceExpr, col, collectionsByName, mPath, issues);
+	}
+}
+
+function entityExtensionIssues(
+	ext: unknown,
+	resolveBlockProps?: (blockId: string) => BlockPropShape | null
+): EntityGateIssue[] {
+	if (!isRecord(ext)) return [{ code: "invalid_type", path: "", message: "ext.entity must be an object" }];
+	const issues: EntityGateIssue[] = [];
+	checkUnknownKeys(ext, EXT_KEYS, "", issues);
+	if (ext.schemaVersion !== 1) {
+		issues.push({ code: "invalid_schema_version", path: "/schemaVersion", message: "ext.entity schemaVersion must be 1" });
+	}
+	const modelIssues = entityModelV3Issues(ext.model);
+	for (const mi of modelIssues) issues.push({ code: mi.code, path: `/model${mi.path}`, message: mi.message });
+	const model = modelIssues.length === 0 && isRecord(ext.model) ? extractValidatedModel(ext.model) : null;
+
+	if (ext.fingerprint !== undefined) {
+		if (typeof ext.fingerprint !== "string" || !/^3:[0-9a-f]{64}$/.test(ext.fingerprint)) {
+			issues.push({ code: "invalid_fingerprint", path: "/fingerprint", message: "fingerprint must match ^3:[0-9a-f]{64}$" });
+		} else if (model) {
+			const expected = entityFingerprintV3(model);
+			if (ext.fingerprint !== expected) {
+				issues.push({ code: "fingerprint_mismatch", path: "/fingerprint", message: `Expected ${expected}, got ${ext.fingerprint}` });
+			}
+		}
+	}
+	if (!isRecord(ext.bindings)) {
+		issues.push({ code: "invalid_bindings", path: "/bindings", message: "bindings must be an object" });
+		return issues;
+	}
+	if (!model) return issues;
+	const collectionsByName = new Map(model.collections.map((c) => [c.name, c]));
+	for (const [blockId, rawBinding] of Object.entries(ext.bindings)) {
+		validateOneBinding(blockId, rawBinding, collectionsByName, resolveBlockProps, issues);
+	}
+	if (ext.siteGraph !== undefined && model) issues.push(...siteGraphIssues(ext.siteGraph, model));
+	if (ext.mutations !== undefined && model) issues.push(...entityMutationIssues(ext.mutations, model));
+	return issues;
+}
+
+exports["entityExtensionIssues"] = entityExtensionIssues;
+
+});
+
+__def("packages/page-contract/src/entity.ts", function (exports) {
+exports["ENTITY_PORTABLE_INT_MAX"] = __req("packages/page-contract/src/entity/types.ts")["ENTITY_PORTABLE_INT_MAX"];
+exports["ENTITY_PORTABLE_INT_MIN"] = __req("packages/page-contract/src/entity/types.ts")["ENTITY_PORTABLE_INT_MIN"];
+exports["ENTITY_V3_SCHEMA_URI"] = __req("packages/page-contract/src/entity/types.ts")["ENTITY_V3_SCHEMA_URI"];
+exports["ENTITY_V3_VERSION"] = __req("packages/page-contract/src/entity/types.ts")["ENTITY_V3_VERSION"];
+exports["entityModelV3Issues"] = __req("packages/page-contract/src/entity/validate.ts")["entityModelV3Issues"];
+exports["entityFingerprintV3"] = __req("packages/page-contract/src/entity/fingerprint.ts")["entityFingerprintV3"];
+exports["entityExtensionIssues"] = __req("packages/page-contract/src/entity/bindings.ts")["entityExtensionIssues"];
+exports["entityMutationIssues"] = __req("packages/page-contract/src/entity/site-graph.ts")["entityMutationIssues"];
+exports["siteGraphIssues"] = __req("packages/page-contract/src/entity/site-graph.ts")["siteGraphIssues"];
+
+
+
+});
+
+__def("packages/chat-agent/src/agent/starter-cms.entity.json", function (exports) {
+  exports.default = {
+  "$schema": "urn:smarty-cab:entity:3",
+  "version": 3,
+  "name": "starterCms",
+  "collections": [
+    {
+      "name": "siteSettings",
+      "title": "Site settings",
+      "idStrategy": "ulid",
+      "singleton": true,
+      "versioned": true,
+      "fields": [
+        {
+          "name": "siteName",
+          "type": "string",
+          "required": true,
+          "minLength": 1,
+          "maxLength": 120
+        },
+        {
+          "name": "tagline",
+          "type": "string",
+          "default": ""
+        },
+        {
+          "name": "homeUrl",
+          "type": "string",
+          "format": "url"
+        },
+        {
+          "name": "logo",
+          "type": "belongsTo",
+          "foreignKey": "logoId",
+          "target": "media",
+          "onDelete": "setNull",
+          "nullable": true
+        },
+        {
+          "name": "defaultLocale",
+          "type": "string",
+          "default": "en",
+          "maxLength": 16
+        },
+        {
+          "name": "contactEmail",
+          "type": "string",
+          "format": "email",
+          "nullable": true
+        },
+        {
+          "name": "currency",
+          "type": "enum",
+          "options": [
+            {
+              "value": "EUR"
+            },
+            {
+              "value": "USD"
+            },
+            {
+              "value": "GBP"
+            }
+          ],
+          "default": "EUR"
+        },
+        {
+          "name": "shopEnabled",
+          "type": "boolean",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "media",
+      "idStrategy": "ulid",
+      "timestamps": true,
+      "fields": [
+        {
+          "name": "file",
+          "type": "string",
+          "format": "file",
+          "required": true,
+          "minLength": 1
+        },
+        {
+          "name": "kind",
+          "type": "enum",
+          "options": [
+            {
+              "value": "image"
+            },
+            {
+              "value": "video"
+            },
+            {
+              "value": "document"
+            }
+          ],
+          "default": "image"
+        },
+        {
+          "name": "alt",
+          "type": "string",
+          "default": ""
+        },
+        {
+          "name": "mimeType",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "sizeBytes",
+          "type": "integer",
+          "default": 0,
+          "minimum": 0
+        },
+        {
+          "name": "width",
+          "type": "integer",
+          "nullable": true,
+          "minimum": 1
+        },
+        {
+          "name": "height",
+          "type": "integer",
+          "nullable": true,
+          "minimum": 1
+        }
+      ],
+      "indexes": [
+        {
+          "fields": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "categories",
+      "idStrategy": "ulid",
+      "timestamps": true,
+      "fields": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "minLength": 1
+        },
+        {
+          "name": "slug",
+          "type": "string",
+          "format": "slug",
+          "unique": true
+        },
+        {
+          "name": "parent",
+          "type": "belongsTo",
+          "foreignKey": "parentId",
+          "target": "categories",
+          "onDelete": "setNull",
+          "nullable": true
+        },
+        {
+          "name": "position",
+          "type": "integer",
+          "default": 0
+        }
+      ]
+    },
+    {
+      "name": "tags",
+      "idStrategy": "ulid",
+      "fields": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "minLength": 1
+        },
+        {
+          "name": "slug",
+          "type": "string",
+          "format": "slug",
+          "unique": true
+        }
+      ]
+    },
+    {
+      "name": "pages",
+      "idStrategy": "ulid",
+      "timestamps": true,
+      "versioned": true,
+      "fields": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "minLength": 1,
+          "maxLength": 255
+        },
+        {
+          "name": "slug",
+          "type": "string",
+          "format": "slug",
+          "unique": true
+        },
+        {
+          "name": "parent",
+          "type": "belongsTo",
+          "foreignKey": "parentId",
+          "target": "pages",
+          "onDelete": "setNull",
+          "nullable": true
+        },
+        {
+          "name": "bodyMd",
+          "type": "text",
+          "format": "markdown",
+          "default": ""
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            {
+              "value": "draft"
+            },
+            {
+              "value": "published"
+            },
+            {
+              "value": "archived"
+            }
+          ],
+          "default": "draft"
+        },
+        {
+          "name": "publishedAt",
+          "type": "timestamp",
+          "nullable": true
+        },
+        {
+          "name": "seo",
+          "type": "json",
+          "default": {},
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 320
+              },
+              "noIndex": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      ],
+      "indexes": [
+        {
+          "fields": [
+            "status",
+            "publishedAt"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "posts",
+      "idStrategy": "ulid",
+      "timestamps": true,
+      "versioned": true,
+      "fields": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "minLength": 1,
+          "maxLength": 255
+        },
+        {
+          "name": "slug",
+          "type": "string",
+          "format": "slug",
+          "unique": true
+        },
+        {
+          "name": "excerpt",
+          "type": "text",
+          "default": ""
+        },
+        {
+          "name": "bodyMd",
+          "type": "text",
+          "format": "markdown",
+          "default": ""
+        },
+        {
+          "name": "coverImage",
+          "type": "belongsTo",
+          "foreignKey": "coverImageId",
+          "target": "media",
+          "onDelete": "setNull",
+          "nullable": true
+        },
+        {
+          "name": "category",
+          "type": "belongsTo",
+          "foreignKey": "categoryId",
+          "target": "categories",
+          "onDelete": "setNull",
+          "nullable": true
+        },
+        {
+          "name": "tags",
+          "type": "manyToMany",
+          "target": "tags",
+          "through": "postTags"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            {
+              "value": "draft"
+            },
+            {
+              "value": "published"
+            },
+            {
+              "value": "archived"
+            }
+          ],
+          "default": "draft"
+        },
+        {
+          "name": "featured",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "name": "publishedAt",
+          "type": "timestamp",
+          "nullable": true
+        },
+        {
+          "name": "seo",
+          "type": "json",
+          "default": {},
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 320
+              },
+              "noIndex": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      ],
+      "indexes": [
+        {
+          "fields": [
+            "status",
+            "publishedAt"
+          ]
+        },
+        {
+          "fields": [
+            "category"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "comments",
+      "idStrategy": "ulid",
+      "timestamps": true,
+      "fields": [
+        {
+          "name": "post",
+          "type": "belongsTo",
+          "foreignKey": "postId",
+          "target": "posts",
+          "onDelete": "cascade"
+        },
+        {
+          "name": "parent",
+          "type": "belongsTo",
+          "foreignKey": "parentId",
+          "target": "comments",
+          "onDelete": "cascade",
+          "nullable": true
+        },
+        {
+          "name": "authorName",
+          "type": "string",
+          "required": true,
+          "minLength": 1
+        },
+        {
+          "name": "authorEmail",
+          "type": "string",
+          "format": "email",
+          "nullable": true
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "minLength": 1
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            {
+              "value": "pending"
+            },
+            {
+              "value": "approved"
+            },
+            {
+              "value": "spam"
+            }
+          ],
+          "default": "pending"
+        }
+      ],
+      "indexes": [
+        {
+          "fields": [
+            "post",
+            "status"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "menus",
+      "idStrategy": "ulid",
+      "fields": [
+        {
+          "name": "key",
+          "type": "string",
+          "format": "slug",
+          "unique": true
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "minLength": 1
+        }
+      ]
+    },
+    {
+      "name": "menuItems",
+      "idStrategy": "ulid",
+      "fields": [
+        {
+          "name": "menu",
+          "type": "belongsTo",
+          "foreignKey": "menuId",
+          "target": "menus",
+          "onDelete": "cascade"
+        },
+        {
+          "name": "parent",
+          "type": "belongsTo",
+          "foreignKey": "parentId",
+          "target": "menuItems",
+          "onDelete": "cascade",
+          "nullable": true
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": true,
+          "minLength": 1
+        },
+        {
+          "name": "href",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "page",
+          "type": "belongsTo",
+          "foreignKey": "pageId",
+          "target": "pages",
+          "onDelete": "restrict",
+          "nullable": true
+        },
+        {
+          "name": "post",
+          "type": "belongsTo",
+          "foreignKey": "postId",
+          "target": "posts",
+          "onDelete": "restrict",
+          "nullable": true
+        },
+        {
+          "name": "category",
+          "type": "belongsTo",
+          "foreignKey": "categoryId",
+          "target": "categories",
+          "onDelete": "restrict",
+          "nullable": true
+        },
+        {
+          "name": "position",
+          "type": "integer",
+          "default": 0
+        },
+        {
+          "name": "openInNewTab",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "indexes": [
+        {
+          "fields": [
+            "menu",
+            "position"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "leads",
+      "idStrategy": "ulid",
+      "timestamps": true,
+      "fields": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "minLength": 1
+        },
+        {
+          "name": "email",
+          "type": "string",
+          "format": "email",
+          "required": true
+        },
+        {
+          "name": "phone",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "company",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "message",
+          "type": "text",
+          "default": ""
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            {
+              "value": "new"
+            },
+            {
+              "value": "contacted"
+            },
+            {
+              "value": "qualified"
+            },
+            {
+              "value": "closed"
+            }
+          ],
+          "default": "new"
+        }
+      ],
+      "indexes": [
+        {
+          "fields": [
+            "status"
+          ]
+        },
+        {
+          "fields": [
+            "email"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "productCategories",
+      "idStrategy": "ulid",
+      "fields": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "minLength": 1
+        },
+        {
+          "name": "slug",
+          "type": "string",
+          "format": "slug",
+          "unique": true
+        },
+        {
+          "name": "parent",
+          "type": "belongsTo",
+          "foreignKey": "parentId",
+          "target": "productCategories",
+          "onDelete": "setNull",
+          "nullable": true
+        },
+        {
+          "name": "position",
+          "type": "integer",
+          "default": 0
+        }
+      ]
+    },
+    {
+      "name": "products",
+      "idStrategy": "ulid",
+      "timestamps": true,
+      "versioned": true,
+      "fields": [
+        {
+          "name": "sku",
+          "type": "string",
+          "unique": true,
+          "minLength": 1
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "minLength": 1
+        },
+        {
+          "name": "slug",
+          "type": "string",
+          "format": "slug",
+          "unique": true
+        },
+        {
+          "name": "descriptionMd",
+          "type": "text",
+          "format": "markdown",
+          "default": ""
+        },
+        {
+          "name": "category",
+          "type": "belongsTo",
+          "foreignKey": "categoryId",
+          "target": "productCategories",
+          "onDelete": "setNull",
+          "nullable": true
+        },
+        {
+          "name": "coverImage",
+          "type": "belongsTo",
+          "foreignKey": "coverImageId",
+          "target": "media",
+          "onDelete": "setNull",
+          "nullable": true
+        },
+        {
+          "name": "currency",
+          "type": "enum",
+          "options": [
+            {
+              "value": "EUR"
+            },
+            {
+              "value": "USD"
+            },
+            {
+              "value": "GBP"
+            }
+          ],
+          "required": true
+        },
+        {
+          "name": "priceMinor",
+          "type": "money",
+          "currencyField": "currency",
+          "minimum": 0
+        },
+        {
+          "name": "compareAtMinor",
+          "type": "money",
+          "currencyField": "currency",
+          "nullable": true
+        },
+        {
+          "name": "stock",
+          "type": "integer",
+          "default": 0,
+          "minimum": 0
+        },
+        {
+          "name": "weightKg",
+          "type": "decimal",
+          "precision": 10,
+          "scale": 3,
+          "nullable": true
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            {
+              "value": "draft"
+            },
+            {
+              "value": "active"
+            },
+            {
+              "value": "archived"
+            }
+          ],
+          "default": "draft"
+        },
+        {
+          "name": "seo",
+          "type": "json",
+          "default": {},
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 320
+              },
+              "noIndex": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      ],
+      "indexes": [
+        {
+          "fields": [
+            "category",
+            "status"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "orders",
+      "idStrategy": "ulid",
+      "timestamps": true,
+      "versioned": true,
+      "fields": [
+        {
+          "name": "number",
+          "type": "string",
+          "unique": true,
+          "minLength": 1
+        },
+        {
+          "name": "email",
+          "type": "string",
+          "format": "email",
+          "required": true
+        },
+        {
+          "name": "customerName",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            {
+              "value": "pending"
+            },
+            {
+              "value": "paid"
+            },
+            {
+              "value": "shipped"
+            },
+            {
+              "value": "completed"
+            },
+            {
+              "value": "cancelled"
+            }
+          ],
+          "default": "pending"
+        },
+        {
+          "name": "currency",
+          "type": "enum",
+          "options": [
+            {
+              "value": "EUR"
+            },
+            {
+              "value": "USD"
+            },
+            {
+              "value": "GBP"
+            }
+          ],
+          "required": true
+        },
+        {
+          "name": "subtotalMinor",
+          "type": "money",
+          "currencyField": "currency",
+          "default": 0
+        },
+        {
+          "name": "shippingMinor",
+          "type": "money",
+          "currencyField": "currency",
+          "default": 0
+        },
+        {
+          "name": "totalMinor",
+          "type": "money",
+          "currencyField": "currency",
+          "default": 0
+        },
+        {
+          "name": "shippingAddress",
+          "type": "json",
+          "nullable": true,
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "line1",
+              "city",
+              "postalCode",
+              "country"
+            ],
+            "properties": {
+              "line1": {
+                "type": "string"
+              },
+              "line2": {
+                "type": "string"
+              },
+              "city": {
+                "type": "string"
+              },
+              "postalCode": {
+                "type": "string"
+              },
+              "country": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 2
+              }
+            }
+          }
+        },
+        {
+          "name": "note",
+          "type": "text",
+          "default": ""
+        }
+      ],
+      "indexes": [
+        {
+          "fields": [
+            "status"
+          ]
+        },
+        {
+          "fields": [
+            "email"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "orderItems",
+      "idStrategy": "ulid",
+      "fields": [
+        {
+          "name": "order",
+          "type": "belongsTo",
+          "foreignKey": "orderId",
+          "target": "orders",
+          "onDelete": "cascade"
+        },
+        {
+          "name": "product",
+          "type": "belongsTo",
+          "foreignKey": "productId",
+          "target": "products",
+          "onDelete": "setNull",
+          "nullable": true
+        },
+        {
+          "name": "sku",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "quantity",
+          "type": "integer",
+          "default": 1,
+          "minimum": 1
+        },
+        {
+          "name": "currency",
+          "type": "enum",
+          "options": [
+            {
+              "value": "EUR"
+            },
+            {
+              "value": "USD"
+            },
+            {
+              "value": "GBP"
+            }
+          ],
+          "required": true
+        },
+        {
+          "name": "unitPriceMinor",
+          "type": "money",
+          "currencyField": "currency"
+        },
+        {
+          "name": "lineTotalMinor",
+          "type": "money",
+          "currencyField": "currency"
+        }
+      ],
+      "indexes": [
+        {
+          "fields": [
+            "order"
+          ]
+        }
+      ]
+    }
+  ]
+};
+});
+
+__def("packages/chat-agent/src/agent/entity-write.ts", function (exports) {
+const { entityExtensionIssues, entityFingerprintV3 } = __req("packages/page-contract/src/entity.ts");
+const starterCmsJson = __req("packages/chat-agent/src/agent/starter-cms.entity.json").default;
+const STARTER_MODEL: EntityModelV3 = JSON.parse(JSON.stringify(starterCmsJson));
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function defaultLeadForm(): EntityMutationBinding {
+	return {
+		kind: "lead-form-simple",
+		collection: "leads",
+		endpoint: "/contact",
+		honeypotField: "website",
+		submitLabel: "Send message",
+		successMessage: "Thank you! We received your message.",
+		fields: [
+			{ name: "name", label: "Name", inputType: "text", required: true },
+			{ name: "email", label: "Email", inputType: "email", required: true },
+			{ name: "phone", label: "Phone", inputType: "tel" },
+			{ name: "message", label: "Message", inputType: "textarea", required: true }
+		]
+	};
+}
+
+function defaultSiteGraph(homeTitle = "Home"): SiteGraphV1 {
+	return {
+		schemaVersion: 1,
+		homePath: "/",
+		routes: [
+			{ path: "/", pageSlug: "home", title: homeTitle, kind: "static" },
+			{ path: "/about", pageSlug: "about", title: "About", kind: "static", parentPath: "/" },
+			{ path: "/posts", pageSlug: "posts", title: "Blog", kind: "collection-list", collection: "posts", parentPath: "/" },
+			{ path: "/posts/:slug", pageSlug: "post-detail", title: "Post", kind: "collection-detail", collection: "posts", slugParam: "slug", parentPath: "/posts" },
+			{ path: "/products", pageSlug: "products", title: "Shop", kind: "collection-list", collection: "products", parentPath: "/" },
+			{ path: "/products/:slug", pageSlug: "product-detail", title: "Product", kind: "collection-detail", collection: "products", slugParam: "slug", parentPath: "/products" },
+			{ path: "/contact", pageSlug: "contact", title: "Contact", kind: "static", parentPath: "/" }
+		],
+		navigation: [
+			{ label: "Home", path: "/" },
+			{ label: "Blog", path: "/posts" },
+			{ label: "Shop", path: "/products" },
+			{ label: "About", path: "/about" },
+			{ label: "Contact", path: "/contact" }
+		]
+	};
+}
+
+/** Create a valid fastygo/laravel-starter EntityProjectExtension (14 collections + Site Graph + lead-form-simple). */
+function buildStarterCmsExtension(homeTitle?: string): EntityProjectExtension {
+	const model: EntityModelV3 = JSON.parse(JSON.stringify(STARTER_MODEL));
+	return {
+		schemaVersion: 1,
+		model,
+		fingerprint: entityFingerprintV3(model),
+		bindings: {},
+		siteGraph: defaultSiteGraph(homeTitle?.trim() || "Home"),
+		mutations: { contactForm: defaultLeadForm() }
+	};
+}
+
+/** Narrow an incoming request's ext.entity payload (returns undefined when absent or malformed). */
+function parseEntityExtension(raw: unknown): EntityProjectExtension | undefined {
+	if (!isRecord(raw) || raw.schemaVersion !== 1 || !isRecord(raw.model)) return undefined;
+	if (raw.model.version !== 3 || typeof raw.model.name !== "string" || !Array.isArray(raw.model.collections)) return undefined;
+	return JSON.parse(JSON.stringify(raw));
+}
+
+/** Compact JSON-ready CMS summary injected into userPrompt so the model sees current SiteGraph & forms. */
+function summarizeEntityForPrompt(entity: EntityProjectExtension | null | undefined): Record<string, unknown> | undefined {
+	if (!entity) return undefined;
+	return {
+		model: entity.model.name,
+		fingerprint: entity.fingerprint ?? entityFingerprintV3(entity.model),
+		collections: entity.model.collections.map((c) => c.name),
+		...(entity.siteGraph ? { siteGraph: entity.siteGraph } : {}),
+		...(entity.mutations ? { mutations: entity.mutations } : {})
+	};
+}
+
+function applyEntityWrite(
+	current: EntityProjectExtension | null | undefined,
+	rawPatch: unknown,
+	pageTitle?: string
+): EntityWriteResult {
+	if (rawPatch === undefined) return { ok: true, entity: current ?? null, changed: false };
+	if (!isRecord(rawPatch)) {
+		return { ok: false, issues: [{ path: "/entity", code: "invalid_entity", expected: "an object with attachStarterCms, siteGraph, mutations, or a full EntityProjectExtension", got: typeof rawPatch }] };
+	}
+
+	const isFullExt = rawPatch.schemaVersion === 1 && isRecord(rawPatch.model) && isRecord(rawPatch.bindings);
+	let candidate: Record<string, unknown>;
+	if (isFullExt) {
+		candidate = JSON.parse(JSON.stringify(rawPatch));
+	} else {
+		const base = rawPatch.attachStarterCms === true || !current ? buildStarterCmsExtension(pageTitle) : JSON.parse(JSON.stringify(current));
+		candidate = { ...base };
+		if ("siteGraph" in rawPatch) candidate.siteGraph = JSON.parse(JSON.stringify(rawPatch.siteGraph));
+		if ("mutations" in rawPatch) {
+			if (rawPatch.mutations === null) delete candidate.mutations;
+			else candidate.mutations = JSON.parse(JSON.stringify(rawPatch.mutations));
+		}
+		if ("bindings" in rawPatch && isRecord(rawPatch.bindings)) {
+			candidate.bindings = JSON.parse(JSON.stringify(rawPatch.bindings));
+		}
+	}
+
+	const gateIssues = entityExtensionIssues(candidate);
+	if (gateIssues.length > 0) {
+		return {
+			ok: false,
+			issues: gateIssues.map((issue) => ({
+				path: `/entity${issue.path}`,
+				code: issue.code,
+				expected: issue.message
+			}))
+		};
+	}
+
+	const valid: EntityProjectExtension = JSON.parse(JSON.stringify(candidate));
+	if (!valid.fingerprint) valid.fingerprint = entityFingerprintV3(valid.model);
+	return { ok: true, entity: valid, changed: true };
+}
+
+exports["buildStarterCmsExtension"] = buildStarterCmsExtension;
+exports["parseEntityExtension"] = parseEntityExtension;
+exports["summarizeEntityForPrompt"] = summarizeEntityForPrompt;
+exports["applyEntityWrite"] = applyEntityWrite;
+
+});
+
 __def("packages/chat-agent/src/agent/turn.ts", function (exports) {
+const { applyEntityWrite } = __req("packages/chat-agent/src/agent/entity-write.ts");
 const { diffPages } = __req("packages/builder-core/src/index.ts");
 const { writeInputFromModel, writePage } = __req("packages/builder-core/src/index.ts");
 const { blankRequired } = __req("packages/builder-core/src/index.ts");
@@ -21100,11 +23192,28 @@ type WriteToolResult =
 	| { ok: false; code: string; message: string; issues: DocIssue[] };
 
 /** write_page: `args` is { page } or { patch }. `working` is the page the write applies to (the base, or the last write of this turn). */
-function runWriteTool(ctx: TurnContext, working: PageV2, args: Record<string, unknown>, options: { now?: string } = {}): WriteToolResult {
+function runWriteTool(
+	ctx: TurnContext,
+	working: PageV2,
+	args: Record<string, unknown>,
+	options: { now?: string; workingEntity?: EntityProjectExtension | null } = {}
+): WriteToolResult {
 	// The model writes money in major units (650); the document stores minor units (65000): converted before the gate (money-view.ts).
-	const input: WriteInput = writeInputFromModel(working, args);
-	const written = writePage(working, input, options);
+	const hasPageEdit = args.page !== undefined || args.patch !== undefined;
+	const written = hasPageEdit
+		? writePage(working, writeInputFromModel(working, args), options)
+		: { ok: true as const, page: working, warnings: ([]).slice() };
 	if (!written.ok) return { ok: false, code: written.code, message: written.message, issues: written.issues };
+	const entityRes = applyEntityWrite(options.workingEntity ?? ctx.entity, args.entity, written.page.title);
+	if (!entityRes.ok) {
+		const first = entityRes.issues[0]!;
+		return {
+			ok: false,
+			code: "entity_invalid",
+			message: `CMS entity update rejected by Entity Gate: ${entityRes.issues.length} issue${entityRes.issues.length > 1 ? "s" : ""}, first at ${first.path} (${first.code}). Fix the listed paths and call write_page again.`,
+			issues: entityRes.issues
+		};
+	}
 	const shown = ctx.shownPage ?? ctx.page;
 	const diff = diffPages(shown, written.page);
 	const against = diffPages(ctx.page, written.page);
@@ -21112,7 +23221,7 @@ function runWriteTool(ctx: TurnContext, working: PageV2, args: Record<string, un
 	if (issues.length) {
 		return { ok: false, code: "write_invalid", message: `The page was not written: ${issues.length} problem${issues.length > 1 ? "s" : ""}, first at ${issues[0]!.path} (${issues[0]!.code}). Nothing changed; fix the listed paths and call write_page again.`, issues };
 	}
-	const proposal: PageProposal = { page: written.page, diff, baseRevision: ctx.expectedRevision, warnings: written.warnings };
+	const proposal: PageProposal = { page: written.page, diff, baseRevision: ctx.expectedRevision, warnings: written.warnings, ...(entityRes.changed && entityRes.entity ? { entity: entityRes.entity } : {}) };
 	const touched = new Set(diff.filter((entry) => entry.scope === "block" && entry.change !== "removed" && entry.change !== "moved" && entry.id).map((entry) => entry.id!));
 	const empty = written.page.blocks.filter((block) => touched.has(block.id)).flatMap((block) => {
 		const paths = blankRequired(block, 4);
@@ -21124,7 +23233,8 @@ function runWriteTool(ctx: TurnContext, working: PageV2, args: Record<string, un
 		proposal,
 		payload: {
 			ok: true,
-			changed: diff.length > 0,
+			changed: diff.length > 0 || entityRes.changed,
+			...(entityRes.changed ? { entityChanged: true } : {}),
 			blocks: written.page.blocks.map((block) => ({ id: block.id, item: block.item, variant: block.variant ?? null })),
 			diff: diff.map((entry) => ({ change: entry.change, ...(entry.id ? { id: entry.id } : { page: true }), ...(entry.paths ? { paths: entry.paths.slice(0, 8) } : {}) })),
 			...(written.warnings.length ? { notes: written.warnings } : {}),
@@ -21444,6 +23554,7 @@ exports["classifyDiscoveredModels"] = classifyDiscoveredModels;
 __def("packages/chat-agent/src/agent/prompts.ts", function (exports) {
 const { MACROS, pageForModel } = __req("packages/builder-core/src/index.ts");
 const { itemIndex, propsOutline } = __req("packages/chat-agent/src/agent/blocks.ts");
+const { summarizeEntityForPrompt } = __req("packages/chat-agent/src/agent/entity-write.ts");
 const MACRO_RULE = `- Macros: the page replaces ${[...MACROS].map(([name, macro]) => `{${name}} with ${macro.description}`).join("; ")}, in the preview and the export alike. Write the copyright line with the macro, never a year number: "© {year} Name". Any other text in braces stays unchanged.`;
 
 const SYSTEM_COMMON = [
@@ -21462,7 +23573,10 @@ const SYSTEM_COMMON = [
 	MACRO_RULE
 ].join("\n");
 
-const SYSTEM_BUILD = `${SYSTEM_COMMON}\n- Build: every step is a tool call. Read with the catalog tools, then change the page with write_page: the whole document goes into the call, never into the text. The turn ends when write_page is accepted. If the request needs no change, write the current page back unchanged.`;
+const CMS_BUILD_RULE = "- Multi-page CMS & Forms (ext.entity): when the author asks for a multi-page site, CMS, blog, shop, routes, navigation, or a contact/lead form, include the optional `entity` field in write_page (alongside page/patch, or alone for CMS-only edits). Use `{ attachStarterCms: true }` to attach the 14-collection fastygo/laravel-starter CMS preset (posts, products, pages, leads, etc.), and pass `siteGraph` ({ schemaVersion: 1, homePath: \"/\", routes: [{ path, pageSlug, title, kind: \"static\"|\"collection-list\"|\"collection-detail\", collection?, slugParam?, parentPath? }], navigation: [{ label, path }] }) and/or `mutations` ({ contactForm: { kind: \"lead-form-simple\", collection: \"leads\", endpoint: \"/contact\", honeypotField?, submitLabel, successMessage, fields: [{ name, label, inputType, required? }] } }). Omit `entity` on visual-only edits so existing CMS routes and forms stay untouched. Every `entity` write is checked by the Entity Gate; fix any /entity/* issues it reports.";
+
+const SYSTEM_BUILD = `${SYSTEM_COMMON}
+${CMS_BUILD_RULE}\n- Build: every step is a tool call. Read with the catalog tools, then change the page with write_page: the whole document goes into the call, never into the text. The turn ends when write_page is accepted. If the request needs no change, write the current page back unchanged.`;
 
 const SYSTEM_ASK = `${SYSTEM_COMMON}\n- Ask: a read-only conversation about the page, the catalog and taste (palette, type, brand). You have no write tool and you cannot apply a theme, a Brand Skin or a page change. Never say that changes were applied, saved, or made on the page or the skin: they were not. When the author wants a page change, describe it briefly and say that Build makes it (the author applies the proposal). When they want a brand style, palette, fonts or a theme, describe it and say that Design makes it (the author can send your description to Design). If they ask you to apply something, do not pretend you did: point them to Build or Design.`;
 
@@ -21503,6 +23617,7 @@ function userPrompt(ctx: TurnContext, problems: ReturnType<typeof renderProblems
 		page: pageView(ctx.page),
 		...(problems.length ? { renderProblems: problems, renderProblemsNote: "These blocks throw or show nothing in the preview now. Fix them with write_page (the prop at each path), or replace the block." } : {}),
 		...(ctx.scopeBlockIds?.length ? { scope: { blockIds: ctx.scopeBlockIds } } : {}),
+		...(summarizeEntityForPrompt(ctx.entity) ? { cms: summarizeEntityForPrompt(ctx.entity) } : {}),
 		propsOfBlocksOnPage: outlines,
 		itemIndex: itemIndex()
 	});
@@ -22328,6 +24443,7 @@ exports["compileScenario"] = compileScenario;
 });
 
 __def("packages/chat-agent/src/models.ts", function (exports) {
+const { parseEntityExtension } = __req("packages/chat-agent/src/agent/entity-write.ts");
 const { parsePageV2 } = __req("packages/page-contract/src/index.ts");
 const { CANDIDATE_CHAT_MODEL } = __req("packages/chat-agent/src/xai-env.ts");
 const { isAgentMode } = __req("packages/chat-agent/src/agent/agent-tools.ts");
@@ -22495,6 +24611,8 @@ type ChatRunRequest = {
 	cacheKey?: string;
 	/** The author's date and time zone (ADR 0066); anything malformed is dropped. */
 	today?: { date: string; timeZone: string };
+	/** Optional Entity v3 / Site Graph / Forms project extension (ADR 0075). */
+	entity?: EntityProjectExtension;
 };
 
 const TODAY_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -22533,6 +24651,7 @@ function mapChatRunRequest(
 		conversation?: unknown;
 		cacheKey?: unknown;
 		today?: unknown;
+		entity?: unknown;
 	},
 	opts: { discoveredChatIds?: string[] | null; allowUnlistedTrial?: boolean } = {}
 ): { ok: true; request: ChatRunRequest } | ModelResolveError {
@@ -22561,7 +24680,8 @@ function mapChatRunRequest(
 				? body.conversation.slice(-8).flatMap((row) => (row && typeof row === "object" && (row.role === "user" || row.role === "assistant") && typeof row.text === "string" ? [{ role: row.role as "user" | "assistant", text: row.text.slice(0, 2000) }] : []))
 				: [],
 			...(typeof body.cacheKey === "string" && CACHE_KEY.test(body.cacheKey) ? { cacheKey: body.cacheKey } : {}),
-			...(parseToday(body.today) ? { today: parseToday(body.today) } : {})
+			...(parseToday(body.today) ? { today: parseToday(body.today) } : {}),
+			...(parseEntityExtension(body.entity) ? { entity: parseEntityExtension(body.entity) } : {})
 		}
 	};
 }
@@ -22913,16 +25033,17 @@ type TurnResultOut = { result: AgentReply | AgentFailure; meta: LiveTurnMeta };
 type IssueSet = { signature: string; issues: Array<{ path: string; code: string; expected: string; got?: unknown }>; message: string };
 
 /** What the loop has so far: the working page, the last accepted proposal, the last failed write, the catalog blocks read. */
-type LoopState = { working: PageV2; proposal: PageProposal | null; lastIssues: IssueSet | null; stuck: IssueSet | null; blocks: string[]; accepted: boolean; rejected: AgentFailure["rejected"] | null };
+type LoopState = { working: PageV2; workingEntity: EntityProjectExtension | null; proposal: PageProposal | null; lastIssues: IssueSet | null; stuck: IssueSet | null; blocks: string[]; accepted: boolean; rejected: AgentFailure["rejected"] | null };
 
 type ToolCall = NonNullable<AgentMessage["calls"]>[number];
 
 /** One tool call of a step: the write (accepted, or the issue list and the stuck check) or a catalog read; the answer for the model. */
 function runToolCall(ctx: TurnContext, state: LoopState, name: string, args: Record<string, unknown>): unknown {
 	if (name === "write_page") {
-		const written = runWriteTool(ctx, state.working, args);
+		const written = runWriteTool(ctx, state.working, args, { workingEntity: state.workingEntity });
 		if (written.ok) {
 			state.working = written.page;
+			if (written.proposal.entity) state.workingEntity = written.proposal.entity;
 			state.proposal = written.proposal;
 			state.accepted = true;
 			state.lastIssues = null;
@@ -22951,7 +25072,7 @@ function loopResult(ctx: TurnContext, state: LoopState, text: string, steps: num
 		const shown = stuck.issues.slice(0, 3).map((issue) => `${issue.path} ${issue.code}`).join("; ");
 		return { result: { ok: false, code: "write_stuck", message: `The page was not written: the agent sent the same invalid page twice (${shown}). Nothing changed.`, issues: stuck.issues, ...rejected }, meta };
 	}
-	if (proposal && proposal.diff.length > 0) return { result: agentReply(ctx.mode, text, state.blocks, proposal), meta };
+	if (proposal && (proposal.diff.length > 0 || proposal.entity)) return { result: agentReply(ctx.mode, text, state.blocks, proposal), meta };
 	if (lastIssues) return { result: { ok: false, code: "write_invalid", message: lastIssues.message, issues: lastIssues.issues, ...rejected }, meta };
 	if (ctx.mode === "build") return state.accepted ? { result: agentReply(ctx.mode, "", state.blocks), meta } : { result: { ok: false, code: "build_no_proposal", message: "Build ended without an accepted page write. No page proposal was created." }, meta };
 	if (text) return { result: agentReply(ctx.mode, text, state.blocks), meta };
@@ -23005,7 +25126,7 @@ async function runLoop(ctx: TurnContext, options: ExecutionOptions, execution: R
 		{ role: "user", text: scenario ? scenario.context(ctx, problems) : userPrompt(ctx, problems) }
 	];
 	const tools = scenario?.tools ?? agentTools(ctx.mode);
-	const state: LoopState = { working: ctx.page, proposal: null, lastIssues: null, stuck: null, blocks: [], accepted: false, rejected: null };
+	const state: LoopState = { working: ctx.page, workingEntity: ctx.entity ?? null, proposal: null, lastIssues: null, stuck: null, blocks: [], accepted: false, rejected: null };
 	let text = "";
 	let endedOnCalls = false;
 	// Build asks for a tool call on every step (tool_choice "required"): the model reads with the catalog tools and ends with
@@ -23338,6 +25459,10 @@ exports["startAttempt"] = __req("packages/chat-agent/src/run-attempt.ts")["start
 exports["endAttempt"] = __req("packages/chat-agent/src/run-attempt.ts")["endAttempt"];
 exports["usageOfAttempts"] = __req("packages/chat-agent/src/run-attempt.ts")["usageOfAttempts"];
 exports["readRunAttempts"] = __req("packages/chat-agent/src/run-attempt.ts")["readRunAttempts"];
+exports["applyEntityWrite"] = __req("packages/chat-agent/src/agent/entity-write.ts")["applyEntityWrite"];
+exports["buildStarterCmsExtension"] = __req("packages/chat-agent/src/agent/entity-write.ts")["buildStarterCmsExtension"];
+exports["parseEntityExtension"] = __req("packages/chat-agent/src/agent/entity-write.ts")["parseEntityExtension"];
+exports["summarizeEntityForPrompt"] = __req("packages/chat-agent/src/agent/entity-write.ts")["summarizeEntityForPrompt"];
 
 
 
@@ -23728,7 +25853,8 @@ function turnInput(req: MappedRequest): TurnContext {
 		expectedRevision: req.expectedRevision,
 		scopeBlockIds: req.scopeBlockIds,
 		cacheKey: req.cacheKey,
-		...(req.today ? { today: req.today } : {})
+		...(req.today ? { today: req.today } : {}),
+		...(req.entity ? { entity: req.entity } : {})
 	};
 }
 

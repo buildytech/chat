@@ -4,10 +4,12 @@
  * context a turn starts from, the proposal it ends with, and the write tool itself (scope and the one gate).
  */
 import type { PageV2 } from "@buildytech/page-contract";
+import type { EntityProjectExtension } from "@buildytech/page-contract/entity";
+import { applyEntityWrite } from "./entity-write.ts";
 import type { AgentMode } from "./agent-tools.ts";
 import { diffPages, type DiffEntry } from "@buildytech/builder-core";
 import type { DocIssue } from "@buildytech/builder-core";
-import { writeInputFromModel, writePage, type WriteInput } from "@buildytech/builder-core";
+import { writeInputFromModel, writePage } from "@buildytech/builder-core";
 import { blankRequired } from "@buildytech/builder-core";
 
 export type TurnContext = {
@@ -27,6 +29,8 @@ export type TurnContext = {
 	cacheKey?: string;
 	/** The author's date and IANA time zone, from their browser (ADR 0066): the system prompt states it. */
 	today?: { date: string; timeZone: string };
+	/** Current CMS ext.entity (Site Graph + mutations) of the project, when attached (ADR 0075). */
+	entity?: EntityProjectExtension | null;
 };
 
 /** What a turn proposes: the whole next page document and what differs from the page the author sees. */
@@ -35,6 +39,8 @@ export type PageProposal = {
 	diff: DiffEntry[];
 	baseRevision: number;
 	warnings: string[];
+	/** Updated CMS ext.entity when this turn modified Site Graph or forms (ADR 0075). */
+	entity?: EntityProjectExtension;
 };
 
 /** A turn that answered (Ask, or Build that only talked) and, when the agent wrote the page, its proposal. */
@@ -110,11 +116,28 @@ type WriteToolResult =
 	| { ok: false; code: string; message: string; issues: DocIssue[] };
 
 /** write_page: `args` is { page } or { patch }. `working` is the page the write applies to (the base, or the last write of this turn). */
-export function runWriteTool(ctx: TurnContext, working: PageV2, args: Record<string, unknown>, options: { now?: string } = {}): WriteToolResult {
+export function runWriteTool(
+	ctx: TurnContext,
+	working: PageV2,
+	args: Record<string, unknown>,
+	options: { now?: string; workingEntity?: EntityProjectExtension | null } = {}
+): WriteToolResult {
 	// The model writes money in major units (650); the document stores minor units (65000): converted before the gate (money-view.ts).
-	const input: WriteInput = writeInputFromModel(working, args);
-	const written = writePage(working, input, options);
+	const hasPageEdit = args.page !== undefined || args.patch !== undefined;
+	const written = hasPageEdit
+		? writePage(working, writeInputFromModel(working, args), options)
+		: { ok: true as const, page: working, warnings: ([]).slice() };
 	if (!written.ok) return { ok: false, code: written.code, message: written.message, issues: written.issues };
+	const entityRes = applyEntityWrite(options.workingEntity ?? ctx.entity, args.entity, written.page.title);
+	if (!entityRes.ok) {
+		const first = entityRes.issues[0]!;
+		return {
+			ok: false,
+			code: "entity_invalid",
+			message: `CMS entity update rejected by Entity Gate: ${entityRes.issues.length} issue${entityRes.issues.length > 1 ? "s" : ""}, first at ${first.path} (${first.code}). Fix the listed paths and call write_page again.`,
+			issues: entityRes.issues
+		};
+	}
 	const shown = ctx.shownPage ?? ctx.page;
 	const diff = diffPages(shown, written.page);
 	const against = diffPages(ctx.page, written.page);
@@ -122,7 +145,7 @@ export function runWriteTool(ctx: TurnContext, working: PageV2, args: Record<str
 	if (issues.length) {
 		return { ok: false, code: "write_invalid", message: `The page was not written: ${issues.length} problem${issues.length > 1 ? "s" : ""}, first at ${issues[0]!.path} (${issues[0]!.code}). Nothing changed; fix the listed paths and call write_page again.`, issues };
 	}
-	const proposal: PageProposal = { page: written.page, diff, baseRevision: ctx.expectedRevision, warnings: written.warnings };
+	const proposal: PageProposal = { page: written.page, diff, baseRevision: ctx.expectedRevision, warnings: written.warnings, ...(entityRes.changed && entityRes.entity ? { entity: entityRes.entity } : {}) };
 	const touched = new Set(diff.filter((entry) => entry.scope === "block" && entry.change !== "removed" && entry.change !== "moved" && entry.id).map((entry) => entry.id!));
 	const empty = written.page.blocks.filter((block) => touched.has(block.id)).flatMap((block) => {
 		const paths = blankRequired(block, 4);
@@ -134,7 +157,8 @@ export function runWriteTool(ctx: TurnContext, working: PageV2, args: Record<str
 		proposal,
 		payload: {
 			ok: true,
-			changed: diff.length > 0,
+			changed: diff.length > 0 || entityRes.changed,
+			...(entityRes.changed ? { entityChanged: true } : {}),
 			blocks: written.page.blocks.map((block) => ({ id: block.id, item: block.item, variant: block.variant ?? null })),
 			diff: diff.map((entry) => ({ change: entry.change, ...(entry.id ? { id: entry.id } : { page: true }), ...(entry.paths ? { paths: entry.paths.slice(0, 8) } : {}) })),
 			...(written.warnings.length ? { notes: written.warnings } : {}),

@@ -1,3 +1,5 @@
+import type { EntityProjectExtension } from "@buildytech/page-contract/entity";
+import { parseEntityExtension } from "./agent/entity-write.ts";
 import { parsePageV2, type PageV2 } from "@buildytech/page-contract";
 import { CANDIDATE_CHAT_MODEL } from "./xai-env.ts";
 import { isAgentMode, type AgentMode } from "./agent/agent-tools.ts";
@@ -170,6 +172,8 @@ type ChatRunRequest = {
 	cacheKey?: string;
 	/** The author's date and time zone (ADR 0066); anything malformed is dropped. */
 	today?: { date: string; timeZone: string };
+	/** Optional Entity v3 / Site Graph / Forms project extension (ADR 0075). */
+	entity?: EntityProjectExtension;
 };
 
 const TODAY_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -208,6 +212,7 @@ export function mapChatRunRequest(
 		conversation?: unknown;
 		cacheKey?: unknown;
 		today?: unknown;
+		entity?: unknown;
 	},
 	opts: { discoveredChatIds?: string[] | null; allowUnlistedTrial?: boolean } = {}
 ): { ok: true; request: ChatRunRequest } | ModelResolveError {
@@ -236,7 +241,8 @@ export function mapChatRunRequest(
 				? body.conversation.slice(-8).flatMap((row) => (row && typeof row === "object" && (row.role === "user" || row.role === "assistant") && typeof row.text === "string" ? [{ role: row.role as "user" | "assistant", text: row.text.slice(0, 2000) }] : []))
 				: [],
 			...(typeof body.cacheKey === "string" && CACHE_KEY.test(body.cacheKey) ? { cacheKey: body.cacheKey } : {}),
-			...(parseToday(body.today) ? { today: parseToday(body.today) } : {})
+			...(parseToday(body.today) ? { today: parseToday(body.today) } : {}),
+			...(parseEntityExtension(body.entity) ? { entity: parseEntityExtension(body.entity) } : {})
 		}
 	};
 }
