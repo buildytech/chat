@@ -18,8 +18,16 @@ export {
 	type EntityListQuery,
 	type EntityModelV3,
 	type EntityOnDelete,
-	type EntityProjectExtension
+	type EntityMutationBinding,
+	type EntityMutationField,
+	type EntityMutationInputType,
+	type EntityProjectExtension,
+	type SiteGraphV1,
+	type SiteNavItem,
+	type SiteRoute,
+	type SiteRouteKind
 } from "./entity/types.ts";
 export { entityModelV3Issues } from "./entity/validate.ts";
 export { entityFingerprintV3 } from "./entity/fingerprint.ts";
 export { entityExtensionIssues } from "./entity/bindings.ts";
+export { entityMutationIssues, siteGraphIssues } from "./entity/site-graph.ts";

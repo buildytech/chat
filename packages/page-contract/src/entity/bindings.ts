@@ -2,6 +2,7 @@
  * Offline validation of additive ext.entity block bindings (ADR 0075).
  */
 import { entityFingerprintV3 } from "./fingerprint.ts";
+import { entityMutationIssues, siteGraphIssues } from "./site-graph.ts";
 import {
 	ENTITY_V3_SCHEMA_URI,
 	ENTITY_V3_VERSION,
@@ -21,7 +22,7 @@ import { entityModelV3Issues } from "./validate.ts";
 
 const VALID_BINDING_MODES = new Set<string>(["singleton", "record", "collection"]);
 const SYSTEM_ORDER_COLUMNS = new Set(["id", "created_at", "updated_at", "published_at"]);
-const EXT_KEYS = new Set(["schemaVersion", "model", "fingerprint", "bindings"]);
+const EXT_KEYS = new Set(["schemaVersion", "model", "fingerprint", "bindings", "siteGraph", "mutations"]);
 const BINDING_KEYS = new Set(["mode", "collection", "query", "map"]);
 const QUERY_KEYS = new Set(["status", "orderBy", "desc", "limit", "slugParam"]);
 
@@ -291,5 +292,7 @@ export function entityExtensionIssues(
 	for (const [blockId, rawBinding] of Object.entries(ext.bindings)) {
 		validateOneBinding(blockId, rawBinding, collectionsByName, resolveBlockProps, issues);
 	}
+	if (ext.siteGraph !== undefined && model) issues.push(...siteGraphIssues(ext.siteGraph, model));
+	if (ext.mutations !== undefined && model) issues.push(...entityMutationIssues(ext.mutations, model));
 	return issues;
 }

@@ -1,5 +1,5 @@
 /**
- * Laravel Go SSR exporter (ADR 0075, Phase 2; framework: "laravel-go-ssr").
+ * Laravel Go SSR exporter (ADR 0075, Phases 2–3; framework: "laravel-go-ssr").
  * Pure, deterministic, offline, browser-safe + Node-safe, zero Rust targets.
  */
 import { registrySkin } from "@buildytech/builder-core";
@@ -35,13 +35,25 @@ function buildSiteJson(prepared: PreparedEntityExport): string {
 		const listItems = extractListItems(propsObj);
 		return { id: block.id, item: block.item, props: propsObj, ...(listItems.length > 0 ? { listItems } : {}) };
 	});
+	const forms = Object.entries(prepared.mutations).map(([id, m]) => ({
+		id,
+		collection: m.collection,
+		endpoint: m.endpoint,
+		...(m.honeypotField ? { honeypotField: m.honeypotField } : {}),
+		submitLabel: m.submitLabel,
+		successMessage: m.successMessage,
+		fields: m.fields
+	}));
 	return `${JSON.stringify({
 		slug: valid.slug || "page",
 		title: valid.title,
 		locale: valid.locale,
 		...(prepared.fingerprint ? { fingerprint: prepared.fingerprint } : {}),
 		...(prepared.modelName ? { entityModel: prepared.modelName } : {}),
-		blocks
+		blocks,
+		...(prepared.navigation.length > 0 ? { navigation: prepared.navigation } : {}),
+		...(prepared.resolvedRoutes.length > 0 ? { routes: prepared.resolvedRoutes } : {}),
+		...(forms.length > 0 ? { forms } : {})
 	}, null, 2)}\n`;
 }
 
@@ -50,9 +62,19 @@ function buildMetadataEntries(
 	entries: readonly PackEntry[],
 	siteJson: string,
 	skinId: string | null,
-	entityMeta: Record<string, unknown> | null,
+	prepared: PreparedEntityExport,
+	entityPath: string | null,
 	options: DualExportOptions
 ): PackEntry[] {
+	const entityMeta =
+		prepared.fingerprint && entityPath
+			? { schemaUri: ENTITY_V3_SCHEMA_URI, model: prepared.modelName, fingerprint: prepared.fingerprint, file: entityPath, seedFile: "entity/seed.json" }
+			: null;
+	const graphMeta = prepared.routesJson
+		? { routeCount: prepared.resolvedRoutes.length, navCount: prepared.navigation.length }
+		: null;
+	const mutMeta = Object.keys(prepared.mutations).length > 0 ? Object.keys(prepared.mutations) : null;
+
 	const generator = {
 		...PACK_FORMAT,
 		framework: "laravel-go-ssr",
@@ -63,7 +85,9 @@ function buildMetadataEntries(
 		siteJsonSha256: sha256Text(siteJson),
 		starterReference: { repo: "fastygo/laravel-starter", commit: "3c80530" },
 		...(entityMeta ? { entity: entityMeta } : {}),
-		contract: "Laravel Go SSR project aligned with fastygo/laravel-starter (html/template, Entity v3, strict CSP, zero Rust targets)"
+		...(graphMeta ? { siteGraph: graphMeta } : {}),
+		...(mutMeta ? { mutations: mutMeta } : {}),
+		contract: "Laravel Go SSR project aligned with fastygo/laravel-starter (html/template, Entity v3, multi-page routes, lead-form-simple, strict CSP, zero Rust targets)"
 	};
 	const pictures = imagesManifest(options.images ?? null, goImagePath, STATIC_IMAGES);
 	const manifest = {
@@ -78,6 +102,8 @@ function buildMetadataEntries(
 		skin: skinId,
 		...(options.theme ? { customSkin: { file: THEME_FILE, format: options.theme.format, version: options.theme.version } } : {}),
 		...(entityMeta ? { entity: entityMeta } : {}),
+		...(graphMeta ? { siteGraph: graphMeta } : {}),
+		...(mutMeta ? { mutations: mutMeta } : {}),
 		files: [...entries.map((e) => e.path), "GENERATOR.json", "manifest.json"],
 		...(pictures ? { images: pictures } : {}),
 		generator: { name: generator.name, emitter: generator.emitter, siteJsonSha256: generator.siteJsonSha256 }
@@ -129,10 +155,5 @@ export async function packLaravelGoSsrFiles(
 		}
 	}
 
-	const entityMeta =
-		prepared.fingerprint && entityPath
-			? { schemaUri: ENTITY_V3_SCHEMA_URI, model: prepared.modelName, fingerprint: prepared.fingerprint, file: entityPath, seedFile: "entity/seed.json" }
-			: null;
-
-	return [...entries, ...buildMetadataEntries(valid, entries, siteJson, skin?.id ?? null, entityMeta, options)];
+	return [...entries, ...buildMetadataEntries(valid, entries, siteJson, skin?.id ?? null, prepared, entityPath, options)];
 }

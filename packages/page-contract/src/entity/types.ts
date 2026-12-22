@@ -92,11 +92,57 @@ export type EntityBlockBinding = {
 	map: Record<string, string>;
 };
 
+export type SiteRouteKind = "static" | "collection-list" | "collection-detail";
+
+export type SiteRoute = {
+	path: string;
+	pageSlug: string;
+	title: string;
+	kind: SiteRouteKind;
+	collection?: string;
+	slugParam?: string;
+	parentPath?: string;
+};
+
+export type SiteNavItem = {
+	label: string;
+	path: string;
+	order?: number;
+};
+
+export type SiteGraphV1 = {
+	schemaVersion: 1;
+	homePath: string;
+	routes: SiteRoute[];
+	navigation: SiteNavItem[];
+};
+
+export type EntityMutationInputType = "text" | "email" | "tel" | "textarea";
+
+export type EntityMutationField = {
+	name: string;
+	label: string;
+	inputType: EntityMutationInputType;
+	required?: boolean;
+};
+
+export type EntityMutationBinding = {
+	kind: "lead-form-simple";
+	collection: string;
+	endpoint: string;
+	honeypotField?: string;
+	submitLabel: string;
+	successMessage: string;
+	fields: EntityMutationField[];
+};
+
 export type EntityProjectExtension = {
 	schemaVersion: 1;
 	model: EntityModelV3;
 	fingerprint?: string;
 	bindings: Record<string, EntityBlockBinding>;
+	siteGraph?: SiteGraphV1;
+	mutations?: Record<string, EntityMutationBinding>;
 };
 
 export type EntityGateIssue = {

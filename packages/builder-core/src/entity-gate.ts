@@ -46,3 +46,4 @@ export {
 	type EntityResolveOptions,
 	type EntitySeedData
 } from "./entity-resolve.ts";
+export { resolveSiteNavigation, resolveSiteRoutes, type ResolvedSiteRoute } from "./entity-routes.ts";
