@@ -13,6 +13,7 @@
 	import Disclosure from "$registry/compose/Disclosure.svelte";
 	import Group from "$registry/compose/Group.svelte";
 	import Input from "$registry/compose/Input.svelte";
+	import Icon from "$registry/kit/ui/icon/Icon.svelte";
 	import Select from "$registry/compose/Select.svelte";
 	import SelectOption from "$registry/compose/SelectOption.svelte";
 	import Stack from "$registry/compose/Stack.svelte";
@@ -99,7 +100,7 @@
 				<Text tag="p" class="truncate font-mono text-xs text-muted-foreground" title={ext.fingerprint}>{ext.fingerprint.slice(0, 20)}…</Text>
 			{/if}
 			<Button size="sm" variant="outline" data-action="cms-attach-starter" onclick={attachStarter}>
-				<RotateCcw />
+				<Icon size="sm"><RotateCcw /></Icon>
 				<Text tag="span">{ext ? t("cms.resetStarter") : t("cms.attachStarter")}</Text>
 			</Button>
 		</Stack>
