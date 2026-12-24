@@ -59,7 +59,9 @@ import { ChevronDown, FolderArchive, PanelLeftOpen, PanelLeftClose } from "$lib/
 				return;
 			}
 			zipEntityError = false;
-			const images = await downloadPageZip(plainPage, { ...packSkinOptions(getProjectSkin()), entity }, imageSources(), imageEncoder(), zipSaver(), choice);
+			const { images, cancelled } = await downloadPageZip(plainPage, { ...packSkinOptions(getProjectSkin()), entity }, imageSources(), imageEncoder(), zipSaver(), choice);
+			// A closed save dialog wrote nothing: no "ZIP saved." and no pictures report.
+			if (cancelled) return;
 			remotePictures = images?.remote.length ?? 0;
 			zipSaved = true;
 		} catch (err) {

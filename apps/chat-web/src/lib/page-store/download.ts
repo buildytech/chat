@@ -106,9 +106,12 @@ async function packFor(page: CreatorPage, options: DualExportOptions, choice: Ex
 /** A module's save of the archive: `saved`, `cancelled` by the person (nothing else happens), or a throw (the browser downloads it). */
 export type ZipSaver = { available: (size: number) => boolean; save: (bytes: Uint8Array, name: string) => Promise<"saved" | "cancelled"> };
 
-/** Builds and saves the ZIP (pictures encoded by `encode` when a module offers one, ADR 0062; saved by `saver` when it can); answers the pictures report, or null outside a browser. */
-export async function downloadPageZip(page: CreatorPage, options: DualExportOptions = {}, imageSources: readonly ImageSource[] = [], encode?: ImageEncode, saver?: ZipSaver, choice: ExportChoice = { framework: "vite-svelte-spa" }): Promise<LocalImages | null> {
-	if (typeof document === "undefined") return null;
+/** What one ZIP download did: the pictures report (null outside a browser), and `cancelled` when the person closed the module's save dialog, so nothing was written. */
+export type ZipDownload = { images: LocalImages | null; cancelled: boolean };
+
+/** Builds and saves the ZIP (pictures encoded by `encode` when a module offers one, ADR 0062; saved by `saver` when it can); answers the pictures report and whether the save was cancelled. */
+export async function downloadPageZip(page: CreatorPage, options: DualExportOptions = {}, imageSources: readonly ImageSource[] = [], encode?: ImageEncode, saver?: ZipSaver, choice: ExportChoice = { framework: "vite-svelte-spa" }): Promise<ZipDownload> {
+	if (typeof document === "undefined") return { images: null, cancelled: false };
 	const plainPage: CreatorPage = JSON.parse(JSON.stringify(page));
 	const plainOptions: DualExportOptions = {
 		...options,
@@ -120,8 +123,8 @@ export async function downloadPageZip(page: CreatorPage, options: DualExportOpti
 	const suffix = choice.framework === "laravel-go-ssr" ? "laravel-go-ssr" : choice.framework === "templ" ? `templ-${choice.preset}` : choice.framework === "vite-svelte-spa" ? "vite-svelte-spa" : "pack";
 	const name = `${page.slug || "page"}-${suffix}.zip`;
 	if (saver?.available(bytes.byteLength)) {
-		await saver.save(bytes, name);
-		return images;
+		const outcome = await saver.save(bytes, name);
+		return { images, cancelled: outcome === "cancelled" };
 	}
 	const buffer = new ArrayBuffer(bytes.byteLength);
 	new Uint8Array(buffer).set(bytes);
@@ -134,5 +137,5 @@ export async function downloadPageZip(page: CreatorPage, options: DualExportOpti
 	anchor.click();
 	anchor.remove();
 	URL.revokeObjectURL(href);
-	return images;
+	return { images, cancelled: false };
 }
