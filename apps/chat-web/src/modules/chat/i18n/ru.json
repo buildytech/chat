@@ -84,8 +84,6 @@
 		"summary.change.moved": "перемещён",
 		"summary.change.changed": "изменён",
 		"summary.gateFixed": "Проверка: исправлено ошибок после отказа гейта: {count} ({issues}).",
-		"summary.gateClean": "Проверка: запись принята с первого раза.",
-		"summary.notes": "Замечаний хоста: {count} (см. предупреждения предложения).",
 		"proposal.staleOnReply": "Предложение не установлено: блоки {blocks} изменили вручную, пока работал агент. Правки сохранены; повторите запрос.",
 		"proposal.baseChanged": "Применение заблокировано: блоки {blocks} изменены вручную на применённой странице после начала работы агента. Отмените предложение или повторите запрос.",
 		"proposal.apply": "Применить",
@@ -246,7 +244,12 @@
 		"design.createNew": "Создать новый",
 		"design.editInstead": "Править «{name}»",
 		"design.revision": "ревизия {revision}",
-		"design.edit": "Править"
+		"design.edit": "Править",
+		"runtime.providerUnauthorized": "{provider} отклонил API-ключ (401). Проверьте или замените ключ {provider} в Настройках.",
+		"proposal.targetPage": "Применится к странице: {route}",
+		"proposal.targetPages": "Будут обновлены страницы: {routes}",
+		"summary.pagesUpdated": "Обновлены страницы: {routes}.",
+		"summary.technicalNotes": "Технические заметки: {notes}"
 	},
 	"overrides": {
 		"sidebar.newChat": "Новый чат",

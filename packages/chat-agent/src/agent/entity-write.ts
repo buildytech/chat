@@ -84,10 +84,12 @@ export function parseEntityExtension(raw: unknown): EntityProjectExtension | und
 /** Compact JSON-ready CMS summary injected into userPrompt so the model sees current SiteGraph & forms. */
 export function summarizeEntityForPrompt(entity: EntityProjectExtension | null | undefined): Record<string, unknown> | undefined {
 	if (!entity) return undefined;
+	const leads = entity.model.collections.find((c) => c.name === "leads");
 	return {
 		model: entity.model.name,
 		fingerprint: entity.fingerprint ?? entityFingerprintV3(entity.model),
 		collections: entity.model.collections.map((c) => c.name),
+		...(leads ? { contactFormSchema: { collection: "leads", validInputTypes: ["text", "email", "tel", "textarea"], fields: leads.fields.map((f) => ({ name: f.name, required: Boolean(f.required && f.default === undefined) })) } } : {}),
 		...(entity.siteGraph ? { siteGraph: entity.siteGraph } : {}),
 		...(entity.mutations ? { mutations: entity.mutations } : {})
 	};

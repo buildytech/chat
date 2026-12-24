@@ -9,7 +9,7 @@
 import { isScenarioId, type ScenarioId } from "@buildytech/builder-core";
 import { cloneJson, pageV2DefIssues } from "@buildytech/page-contract";
 import { sessionDefIssues } from "@buildytech/page-contract/session";
-import { STORAGE_KEYS, browserStorage, quarantine, storageFootprint, type StorageLike } from "./storage-v1.ts";
+import { STORAGE_KEYS, browserStorage, quarantine, readQuarantine, storageFootprint, writeQuarantine, type StorageLike } from "./storage-v1.ts";
 
 export const SESSIONS_KEY = STORAGE_KEYS.sessions;
 export const PAGES_KEY = STORAGE_KEYS.pages;
@@ -213,11 +213,61 @@ export function loadSessionsJson(): unknown[] {
 		if (keepAside(store, SESSIONS_KEY, `session_invalid:${first.keyword}`, JSON.stringify(item), `$[${i}]${first.path.slice(1)}`)) rewrite = true;
 		else valid.push(item);
 	});
-	if (rewrite) writeRaw(store, SESSIONS_KEY, JSON.stringify(valid));
+	const recovered = recoverCompatibleQuarantinedSessions(store, valid);
+	if (rewrite || recovered > 0) writeRaw(store, SESSIONS_KEY, JSON.stringify(valid));
 	else trusted.set(SESSIONS_KEY, raw);
 	return valid;
 }
 
+function sessionIdOf(value: unknown): string | null {
+	if (!value || typeof value !== "object") return null;
+	const id = Reflect.get(value, "id");
+	return typeof id === "string" ? id : null;
+}
+
+function recoverCompatibleQuarantinedSessions(store: StorageLike, valid: unknown[]): number {
+	const entries = readQuarantine(store);
+	if (!entries.length) return 0;
+	const ids = new Set(valid.map(sessionIdOf).filter((id): id is string => id !== null));
+	const remaining: typeof entries = [];
+	let recovered = 0;
+	for (const entry of entries) {
+		if (entry.key === SESSIONS_KEY && entry.reason === "session_invalid:additionalProperties") {
+			try {
+				const parsed: unknown = JSON.parse(entry.raw);
+				const id = sessionIdOf(parsed);
+				if (id && sessionDefIssues(parsed, "session").length === 0) {
+					if (!ids.has(id)) { valid.push(parsed); ids.add(id); }
+					recovered += 1; continue;
+				}
+			} catch { /* keep in quarantine */ }
+		}
+		remaining.push(entry);
+	}
+	if (recovered > 0) writeQuarantine(store, remaining);
+	return recovered;
+}
+
+/** Attempt to restore a single quarantined session entry by index into buildy:v1:sessions. */
+export function restoreQuarantinedSession(index: number, targetStore?: StorageLike): { ok: true; id: string } | { ok: false; reason: string } {
+	const store = targetStore ?? storage();
+	if (!store) return { ok: false, reason: "storage_unavailable" };
+	const entries = readQuarantine(store);
+	const entry = entries[index];
+	if (!entry) return { ok: false, reason: "entry_not_found" };
+	if (entry.key !== SESSIONS_KEY) return { ok: false, reason: "not_a_session" };
+	let parsed: unknown;
+	try { parsed = JSON.parse(entry.raw); } catch { return { ok: false, reason: "invalid_json" }; }
+	const issues = sessionDefIssues(parsed, "session");
+	if (issues.length > 0) return { ok: false, reason: issues[0]!.keyword + " (" + issues[0]!.path + ")" };
+	const id = sessionIdOf(parsed);
+	if (!id) return { ok: false, reason: "missing_id" };
+	const existing = loadSessionsJson();
+	const next = existing.some((s) => sessionIdOf(s) === id) ? existing : [...existing, parsed];
+	if (!writeJson(SESSIONS_KEY, next)) return { ok: false, reason: "storage_write_failed" };
+	writeQuarantine(store, entries.filter((_, i) => i !== index));
+	return { ok: true, id };
+}
 function writeRaw(store: StorageLike, key: string, value: string): void {
 	try {
 		store.setItem(key, value);

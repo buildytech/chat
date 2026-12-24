@@ -23,7 +23,8 @@ import { getSelectedSession } from "./chat.svelte.ts";
 import { blockScope } from "./block-scope.svelte.ts";
 import { buildSummary } from "./build-summary";
 import { conversationForTurn } from "./conversation";
-import { firstReason, type RejectedIssue } from "./reason";
+import { localizedRunError } from "./run-errors.ts";
+export { localizedRunError };
 import type { ChatMessage, ChatProposalState, ChatRunRecord, ChatSession } from "./types";
 
 export const nowIso = (): string => new Date().toISOString();
@@ -186,33 +187,6 @@ export function runtimeNoteFor(status: { ready?: boolean; code?: string }): stri
 	return t("runtime.unreachable");
 }
 
-/** Never show platform text (for example Vercel's "An error occurred with your deployment"). */
-export function localizedRunError(code: string | undefined, message: string, modelId: string, issues?: readonly RejectedIssue[]): string {
-	const label = getChatModel(modelId)?.label ?? modelId;
-	if (code === "runtime_timeout") return t("runtime.timeout").replace("{code}", code);
-	if (code === "runtime_platform_error") return t("runtime.platformError").replace("{code}", code);
-	if (code === "model_tools_unavailable" || code === "multi_agent_tools_unavailable") {
-		return t("runtime.modelToolsUnavailable").replace("{label}", label);
-	}
-	if (code === "client_outdated") return t("runtime.clientOutdated");
-	if (code === "model_too_slow") return t("runtime.modelTooSlow").replace("{label}", label);
-	if (code === "model_not_enabled_on_account") return t("runtime.modelNotOnKey").replace("{label}", label).replace("{id}", modelId);
-	if (code === "tools_unsupported") return t("runtime.toolsUnsupported");
-	if (code === "xai_runtime_unreachable") return t("runtime.unreachable");
-	if (code === "provider_limit") return t("runtime.providerLimit");
-	if (code === "model_not_approved") return t("runtime.modelNotApproved");
-	if (code === "openrouter_key_missing") return t("runtime.openRouterMissing");
-	if (code === "aborted") return t("runtime.cancelled");
-	// A turn that ends without an accepted write: the status and a short reason, never the model-facing error text.
-	if (code === "write_invalid") return t("run.writeInvalid").replace("{code}", code).replace("{reason}", firstReason(issues, t)).replace(/\s{2,}/g, " ");
-	if (code === "write_stuck") return t("run.writeStuck").replace("{code}", code).replace("{reason}", firstReason(issues, t)).replace(/\s{2,}/g, " ");
-	if (code === "fields_external_error") return t("run.fieldsExternal");
-	if (code?.startsWith("fields_")) return t("run.fieldsFailed");
-	if (code === "build_no_proposal") return t("run.buildNoProposal");
-	if (code === "no_answer") return t("run.noAnswer").replace("{code}", code);
-	return message;
-}
-
 function provenanceFor(screenId: string | null): StoredPageProvenance {
 	return { screenId, scenarioId: null, missing: [] };
 }
@@ -235,7 +209,7 @@ function checkedProposal(plan: TurnPlan, raw: { page: unknown; entity?: EntityPr
 	return { ok: true, page: written.page, diff: diffPages(plan.shown, written.page), warnings: written.warnings, ...(raw.entity ? { entity: raw.entity } : {}), ...(raw.sitePages ? { sitePages: raw.sitePages } : {}), ...(raw.editory ? { editory: raw.editory } : {}) };
 }
 
-function newProposalState(input: { page: PageV2; diff: DiffEntry[]; warnings: string[]; baseRevision: number; live: boolean; entity?: EntityProjectExtension; sitePages?: Record<string, PageV2>; editory?: Record<string, string> }): ChatProposalState {
+function newProposalState(input: { page: PageV2; diff: DiffEntry[]; warnings: string[]; baseRevision: number; live: boolean; targetRoute?: string; entity?: EntityProjectExtension; sitePages?: Record<string, PageV2>; editory?: Record<string, string> }): ChatProposalState {
 	return {
 		applied: false,
 		status: "pending",
@@ -247,6 +221,7 @@ function newProposalState(input: { page: PageV2; diff: DiffEntry[]; warnings: st
 		locale: input.page.locale,
 		baseRevision: input.baseRevision,
 		diff: input.diff,
+		...(input.targetRoute ? { targetRoute: input.targetRoute } : {}),
 		...(input.entity ? { entity: input.entity } : {}),
 		...(input.sitePages ? { sitePages: input.sitePages } : {}),
 		...(input.editory ? { editory: input.editory } : {})
@@ -261,7 +236,7 @@ export function replyMessage(out: TurnOutcome): ChatMessage {
 	const { result, plan, modelId, live, usage } = out;
 	const run = runRecord({ modelId, live, usage, path: out.path, tools: out.tools, runId: out.runId, rejected: "rejected" in result ? result.rejected : undefined });
 	if (!result.ok) {
-		return { id: uid("msg"), role: "assistant", text: localizedRunError(result.code, result.message, modelId, "issues" in result ? result.issues : undefined), createdAt: nowIso(), run };
+		return { id: uid("msg"), role: "assistant", text: localizedRunError(result.code, result.message, modelId, "issues" in result ? result.issues : undefined, usage.providerId), createdAt: nowIso(), run };
 	}
 	const mode: AgentMode = result.mode;
 	const base = { id: uid("msg"), role: "assistant" as const, text: result.text, createdAt: nowIso(), mode, answer: { blocks: [...result.blocks] }, run };
@@ -281,9 +256,10 @@ export function replyMessage(out: TurnOutcome): ChatMessage {
 		if (stale.length) return { ...base, text: [result.text.trim(), t("proposal.staleOnReply").replace("{blocks}", stale.join(", "))].filter(Boolean).join("\n\n") };
 	}
 	setCandidatePage(checked.page, provenanceFor(screenId));
-	// The host's summary line (no model call): what was written, the blocks, the gate errors fixed, edit-fields.
-	const summary = buildSummary({ page: checked.page, diff: checked.diff, trace: out.runTrace, warnings: checked.warnings });
-	const message: ChatMessage = { ...base, text: [result.text.trim(), summary].filter(Boolean).join("\n\n"), proposal: newProposalState({ ...checked, baseRevision, live }) };
+	// The host's plain-language summary (no model call): which pages changed and what was written; gate notes go to Details.
+	const targetRoute = plan.request.activeRoute || "/";
+	const summary = buildSummary({ page: checked.page, diff: checked.diff, trace: out.runTrace, warnings: checked.warnings, targetRoute, sitePages: checked.sitePages, editory: checked.editory });
+	const message: ChatMessage = { ...base, text: [result.text.trim(), summary.text].filter(Boolean).join("\n\n"), proposal: newProposalState({ ...checked, warnings: summary.technicalNotes, baseRevision, live, targetRoute }) };
 	proposalBaseOf.set(message, { format: "proposal-base/1", source: plan.source, baseRevision, base: hashes, applied: baseHashes(plan.appliedAtStart, checked.diff) });
 	return message;
 }

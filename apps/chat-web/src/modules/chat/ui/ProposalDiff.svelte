@@ -12,6 +12,7 @@
 	import Stack from "$registry/compose/Stack.svelte";
 	import Text from "$registry/kit/ui/text/Text.svelte";
 	import { t } from "$lib/i18n/dictionary";
+	import { collectProposalRoutes } from "$modules/chat/core/build-summary";
 	import { diffRows } from "$modules/chat/core/change-text";
 	import { applyProposal, discardProposal, isPendingProposal, proposalStatus, type ChatMessage } from "$modules/chat/core";
 
@@ -22,6 +23,12 @@
 	const status = $derived(proposal ? proposalStatus(proposal) : null);
 	const pending = $derived(proposal ? isPendingProposal(proposal) : false);
 	const ask = $derived(message.mode === "ask");
+	const targetRoutes = $derived(proposal ? collectProposalRoutes({ targetRoute: proposal.targetRoute, sitePages: proposal.sitePages, editory: proposal.editory }) : []);
+	const targetLabel = $derived(
+		targetRoutes.length > 1
+			? t("proposal.targetPages").replace("{routes}", targetRoutes.join(", "))
+			: t("proposal.targetPage").replace("{route}", targetRoutes[0] ?? "/")
+	);
 
 	const statusLabel = $derived(
 		status === "applied"
@@ -36,6 +43,9 @@
 
 {#if proposal}
 	<Stack align="stretch" class="gap-2" data-slot="proposal" data-status={status}>
+		{#if !ask}
+			<Text tag="p" class="text-xs font-medium text-muted-foreground" data-slot="proposal-target-route">{targetLabel}</Text>
+		{/if}
 		{#if rows.length}
 			<Box tag="ul" class="flex flex-col gap-1 rounded border border-border p-2" aria-label={t("diff.title")} data-slot="proposal-diff">
 				{#each rows as row, index (`${row.kind}-${row.id ?? ""}-${index}`)}

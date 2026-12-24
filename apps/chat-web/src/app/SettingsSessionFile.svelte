@@ -15,7 +15,9 @@ import { Download, Upload } from "$lib/shell-icons";
 	import Text from "$registry/kit/ui/text/Text.svelte";
 	import { t } from "$lib/i18n/dictionary";
 	import { exportSessionFile, importFile } from "$lib/browser/buildy-api";
-	import { browserQuarantine, type QuarantineEntry } from "$lib/browser/storage-v1";
+	import { restoreQuarantinedSession } from "$lib/browser/persist";
+	import { browserQuarantine, STORAGE_KEYS, type QuarantineEntry } from "$lib/browser/storage-v1";
+	import { reloadWorkspaceProjects } from "$lib/modules/workspace.svelte";
 
 	let note = $state("");
 	let entries = $state.raw<QuarantineEntry[]>(browserQuarantine());
@@ -43,6 +45,17 @@ import { Download, Upload } from "$lib/shell-icons";
 			else note = t("settings.importFailed").replace("{code}", result.code).replace("{path}", first ? first.path : "$");
 		}
 		entries = browserQuarantine();
+	}
+
+	function onRestoreQuarantine(index: number) {
+		const res = restoreQuarantinedSession(index);
+		entries = browserQuarantine();
+		if (res.ok) {
+			reloadWorkspaceProjects();
+			note = t("settings.quarantineRestored");
+		} else {
+			note = t("settings.quarantineRestoreFailed").replace("{reason}", res.reason);
+		}
 	}
 
 	function onDownloadQuarantine() {
@@ -102,6 +115,15 @@ import { Download, Upload } from "$lib/shell-icons";
 						<Text tag="p" class="break-all text-xs font-medium text-foreground">{entry.key}{entry.path ? ` ${entry.path}` : ""}</Text>
 						<Text tag="p" class="text-xs text-muted-foreground">{entry.reason} · {entry.at}</Text>
 						<Text tag="p" class="text-xs text-muted-foreground">{t("settings.quarantineSize").replace("{size}", String(entry.raw.length))}</Text>
+						{#if entry.key === STORAGE_KEYS.sessions}
+							<Button
+								class="mt-1 w-fit rounded border border-border px-2 py-1 text-xs text-foreground hover:bg-accent/70"
+								data-action="quarantine-restore"
+								onclick={() => onRestoreQuarantine(index)}
+							>
+								{t("settings.quarantineRestore")}
+							</Button>
+						{/if}
 					</Stack>
 				{/each}
 				<Button

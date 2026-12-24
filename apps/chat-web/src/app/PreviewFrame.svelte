@@ -5,9 +5,15 @@
 -->
 <script lang="ts">
 	import Box from "$registry/kit/ui/box/Box.svelte";
+	import Button from "$registry/kit/ui/button/Button.svelte";
+	import Input from "$registry/kit/ui/input/Input.svelte";
+	import Stack from "$registry/compose/Stack.svelte";
 	import Text from "$registry/kit/ui/text/Text.svelte";
 	import { t } from "$lib/i18n/dictionary";
 	import { blocksOf, getCurrentPage } from "$lib/page-store";
+	import { getSelectedProject } from "$lib/project";
+	import { readEditableEntityExt } from "$lib/entity/cms-store";
+	import { getActiveRoute, normalizeRoutePath } from "$lib/entity/site-pages.svelte";
 	import PreviewBlock from "./PreviewBlock.svelte";
 	import { previewSettings } from "$lib/browser/preview-settings.svelte";
 
@@ -15,6 +21,24 @@
 
 	const page = $derived(getCurrentPage());
 	const blocks = $derived(page ? blocksOf(page) : []);
+	const activeRoute = $derived(normalizeRoutePath(getActiveRoute()));
+	const contactForm = $derived.by(() => {
+		const ext = readEditableEntityExt(getSelectedProject()?.ext?.entity);
+		const form = ext?.mutations?.contactForm;
+		if (!form || !form.fields?.length) return null;
+		const endpoint = normalizeRoutePath(form.endpoint || "/contact");
+		return activeRoute === endpoint || activeRoute === "/contact" ? form : null;
+	});
+	let formSubmitted = $state(false);
+	$effect(() => {
+		void activeRoute;
+		formSubmitted = false;
+	});
+
+	function onPreviewFormSubmit(event: SubmitEvent) {
+		event.preventDefault();
+		formSubmitted = true;
+	}
 </script>
 
 <Box class="min-h-screen bg-background text-foreground" data-slot="preview-frame">
@@ -34,6 +58,49 @@
 			{#each blocks as block (block.id)}
 				<PreviewBlock {block} clean={previewSettings.hideServiceLabels} />
 			{/each}
+		{/if}
+		{#if contactForm}
+			<Box tag="section" class="mx-auto max-w-2xl px-6 py-12" data-slot="preview-contact-form">
+				<Stack align="stretch" class="gap-4 rounded-xl border border-border bg-card p-6 text-card-foreground shadow-sm">
+					<Stack align="stretch" class="gap-1">
+						<Text tag="h2" class="text-xl font-semibold text-foreground">{t("preview.contactFormTitle")}</Text>
+						{#if !previewSettings.hideServiceLabels}
+							<Text tag="p" class="text-xs text-muted-foreground">{t("preview.contactFormPreviewNote").replace("{endpoint}", contactForm.endpoint)}</Text>
+						{/if}
+					</Stack>
+					{#if formSubmitted}
+						<Box class="rounded-lg border border-border bg-muted p-4" role="status" data-slot="preview-contact-form-success">
+							<Text tag="p" class="text-sm font-medium text-foreground">{contactForm.successMessage}</Text>
+						</Box>
+					{:else}
+						<form class="flex flex-col gap-4" onsubmit={onPreviewFormSubmit}>
+							{#each contactForm.fields as field (field.name)}
+								<label class="flex flex-col gap-1 text-sm font-medium text-foreground">
+									<span>{field.label}{#if field.required}<span class="text-destructive"> *</span>{/if}</span>
+									{#if field.inputType === "textarea"}
+										<textarea
+											name={field.name}
+											required={Boolean(field.required)}
+											rows={4}
+											class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
+										></textarea>
+									{:else}
+										<Input
+											type={field.inputType}
+											name={field.name}
+											required={Boolean(field.required)}
+											class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
+										/>
+									{/if}
+								</label>
+							{/each}
+							<Button type="submit" class="w-fit rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90">
+								{contactForm.submitLabel}
+							</Button>
+						</form>
+					{/if}
+				</Stack>
+			</Box>
 		{/if}
 	{/key}
 </Box>

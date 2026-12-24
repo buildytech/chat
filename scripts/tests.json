@@ -92,7 +92,8 @@
       "content-macros.test.ts",
       "entity-dual-export.test.ts",
       "entity-phase3.test.ts",
-      "cms-ui-store.test.ts"
+      "cms-ui-store.test.ts",
+      "audit-epic.test.ts"
     ],
     "runtime-contract": [
       "runtime-http-contract.test.ts"

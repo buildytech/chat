@@ -19,10 +19,25 @@ export type SessionRevisionOp = "set_field" | "set_variant" | "add" | "move" | "
 export type SessionRevisionEntry = { revision: number; at: string; cause: SessionRevisionCause; pageId?: string; blockId?: string; op?: SessionRevisionOp; path?: string };
 export const SESSION_MAX_HISTORY = (sessionSchema as { "x-limits": { maxHistory: number } })["x-limits"].maxHistory;
 
+/**
+ * Runtime session schema derived from the vendored buildy:v2 schema (keeping the vendored JSON file byte-identical to
+ * @ui8kit/contract 0.5.0). Extends $defs.proposal with multi-page CMS/EditorY fields emitted by Build mode (ADR 0075).
+ */
+const runtimeSessionSchema: Record<string, unknown> = structuredClone(sessionSchema);
+const defsObj = Reflect.get(runtimeSessionSchema, "$defs");
+const proposalObj = defsObj && typeof defsObj === "object" ? Reflect.get(defsObj, "proposal") : null;
+const proposalProps = proposalObj && typeof proposalObj === "object" ? Reflect.get(proposalObj, "properties") : null;
+if (proposalProps && typeof proposalProps === "object") {
+	Reflect.set(proposalProps, "entity", Reflect.get(proposalProps, "entity") ?? { type: "object" });
+	Reflect.set(proposalProps, "sitePages", Reflect.get(proposalProps, "sitePages") ?? { type: "object" });
+	Reflect.set(proposalProps, "editory", Reflect.get(proposalProps, "editory") ?? { type: "object" });
+	Reflect.set(proposalProps, "targetRoute", Reflect.get(proposalProps, "targetRoute") ?? { type: "string", maxLength: 500 });
+}
+
 const registry = new SchemaRegistry();
 registry.add(pageSpecSchema as Record<string, unknown>);
 registry.add(pageSpecV2Schema as Record<string, unknown>);
-registry.add(sessionSchema as Record<string, unknown>);
+registry.add(runtimeSessionSchema);
 
 export { sessionSchema };
 

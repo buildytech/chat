@@ -69,16 +69,22 @@ export function readQuarantine(store: StorageLike): QuarantineEntry[] {
 	return [{ at: new Date(0).toISOString(), key: STORAGE_KEYS.quarantine, reason: "corrupt_quarantine", raw }];
 }
 
-/** Keep a value that could not be loaded. Returns false when the browser refused the write (the caller keeps the source). */
-export function quarantine(store: StorageLike, entry: Omit<QuarantineEntry, "at"> & { at?: string }): boolean {
-	const list = readQuarantine(store);
-	list.push({ at: entry.at ?? new Date().toISOString(), key: entry.key, reason: entry.reason, ...(entry.path ? { path: entry.path } : {}), raw: entry.raw });
+/** Replace the quarantine list (removing entries when empty). Returns false when the browser refused the write. */
+export function writeQuarantine(store: StorageLike, list: readonly QuarantineEntry[]): boolean {
 	try {
-		store.setItem(STORAGE_KEYS.quarantine, JSON.stringify(list));
+		if (list.length === 0) store.removeItem(STORAGE_KEYS.quarantine);
+		else store.setItem(STORAGE_KEYS.quarantine, JSON.stringify(list));
 		return true;
 	} catch {
 		return false;
 	}
+}
+
+/** Keep a value that could not be loaded. Returns false when the browser refused the write (the caller keeps the source). */
+export function quarantine(store: StorageLike, entry: Omit<QuarantineEntry, "at"> & { at?: string }): boolean {
+	const list = readQuarantine(store);
+	list.push({ at: entry.at ?? new Date().toISOString(), key: entry.key, reason: entry.reason, ...(entry.path ? { path: entry.path } : {}), raw: entry.raw });
+	return writeQuarantine(store, list);
 }
 
 /**

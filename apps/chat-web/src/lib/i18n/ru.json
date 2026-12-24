@@ -323,6 +323,14 @@
 		"code.tabSvelte": "Svelte",
 		"code.tabGoTemplate": "Go html/template",
 		"code.tabSiteGraph": "Граф сайта",
-		"code.templateSwitcher": "Представления шаблонов"
+		"code.templateSwitcher": "Представления шаблонов",
+		"workspace.zipFailed": "Не удалось сохранить ZIP: {reason}",
+		"workspace.zipSaved": "ZIP сохранён.",
+		"settings.quarantineRestore": "Восстановить чат",
+		"settings.quarantineRestored": "Чат восстановлен в список проектов.",
+		"settings.quarantineRestoreFailed": "Не удалось восстановить: {reason}",
+		"sidebar.quarantineBadge": "Карантин ({count})",
+		"preview.contactFormTitle": "Форма обратной связи",
+		"preview.contactFormPreviewNote": "Интерактивное превью формы обратной связи ({endpoint})."
 	}
 }

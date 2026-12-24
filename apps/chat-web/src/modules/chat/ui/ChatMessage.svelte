@@ -186,6 +186,11 @@ import { Copy, Check, Pencil, Share2, ThumbsDown, ThumbsUp } from "$lib/shell-ic
 								{t("usage.tools").replace("{list}", run.tools.join(", "))}
 							</Text>
 						{/if}
+						{#if proposal?.warnings?.length}
+							<Text tag="p" class="text-xs text-muted-foreground" data-slot="proposal-technical-notes">
+								{t("summary.technicalNotes").replace("{notes}", proposal.warnings.join(" · "))}
+							</Text>
+						{/if}
 						<UsageCost cost={run.usage?.cost} />
 					</Stack>
 				</Disclosure>

@@ -9,6 +9,7 @@ import { SquareRoundedLetterB, ChevronDown, ChevronUp, Circle, X, Search, Settin
 	import Separator from "$registry/kit/ui/separator/Separator.svelte";
 	import Text from "$registry/kit/ui/text/Text.svelte";
 	import { t } from "$lib/i18n/dictionary";
+	import { browserQuarantine } from "$lib/browser/storage-v1";
 	import { cn } from "$registry/utils/cn";
 	import { removeAllProjects } from "$lib/modules/workspace.svelte";
 	import type { ProjectSummary } from "$lib/project";
@@ -50,6 +51,7 @@ import { SquareRoundedLetterB, ChevronDown, ChevronUp, Circle, X, Search, Settin
 	let searchOpen = $state(false);
 	let searchDraft = $state("");
 	let settingsOpen = $state(false);
+	const quarantineCount = $derived((void projects, void settingsOpen, browserQuarantine().length));
 	let storageNote = $state("");
 	let pendingDelete = $state<{ kind: "one"; id: string; title: string } | { kind: "all" } | null>(null);
 	const mainItems = $derived<NavItem[]>([
@@ -168,12 +170,16 @@ import { SquareRoundedLetterB, ChevronDown, ChevronUp, Circle, X, Search, Settin
 		</Group>
 	</Group>
 	<Stack align="stretch" class="min-h-0 flex-1 gap-2 overflow-y-auto p-2 in-data-[nav=collapsed]:items-center">
-		<Stack
-			align="stretch"
-			class="gap-0 in-data-[nav=collapsed]:items-center"
-			tag="nav"
-			aria-label={t("sidebar.mainNav")}
-		>
+		<Stack align="stretch" class="gap-1 in-data-[nav=collapsed]:items-center" tag="nav" aria-label={t("sidebar.mainNav")}>
+			<Button class={cn("flex w-full items-center justify-start gap-2 rounded border border-border bg-background px-2 py-1 text-sm font-medium text-foreground hover:bg-accent", "in-data-[nav=collapsed]:size-8 in-data-[nav=collapsed]:justify-center in-data-[nav=collapsed]:p-0")} data-action="new-project" aria-label={t("sidebar.newChat")} title={t("sidebar.newChat")} onclick={onNew}>
+				<Icon size="sm"><MessageSquarePlus /></Icon>
+				<Text tag="span" class="truncate in-data-[nav=collapsed]:hidden">{t("sidebar.newChat")}</Text>
+			</Button>
+			{#if quarantineCount > 0 && !collapsed}
+				<Button class="flex w-full items-center justify-between gap-2 rounded border border-destructive/40 bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive hover:bg-destructive/20" data-action="open-quarantine" onclick={() => void toggleSettings()}>
+					<Text tag="span" class="truncate">{t("sidebar.quarantineBadge").replace("{count}", String(quarantineCount))}</Text>
+				</Button>
+			{/if}
 			{#each mainItems as item (item.id)}
 				<Button
 					id="sidebar-search-trigger"
@@ -236,10 +242,10 @@ import { SquareRoundedLetterB, ChevronDown, ChevronUp, Circle, X, Search, Settin
 						</Text>
 					{:else}
 						{#each visibleSessions as session (session.id)}
-							<Group class="relative min-w-0 gap-0" data-slot="recent-row">
+							<Group class="min-w-0 items-center gap-1" data-slot="recent-row">
 								<Button
 									class={cn(
-										"flex min-w-0 flex-1 items-center justify-start gap-2 rounded py-1 pl-2 pr-10 text-left text-sm",
+										"flex min-w-0 flex-1 items-center justify-start gap-2 rounded px-2 py-1 text-left text-sm",
 										selectedId === session.id || active === session.id
 											? "bg-accent text-accent-foreground"
 											: "text-foreground hover:bg-accent/70",
@@ -250,7 +256,7 @@ import { SquareRoundedLetterB, ChevronDown, ChevronUp, Circle, X, Search, Settin
 									<Text tag="span" class="min-w-0 truncate">{session.title}</Text>
 								</Button>
 								<Button
-									class="absolute right-0 top-0 shrink-0 rounded p-2 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
+									class="inline-flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground/70 hover:bg-accent hover:text-destructive disabled:opacity-40"
 									aria-label={t("sidebar.delete")}
 									aria-haspopup="dialog"
 									data-action="recent-delete"

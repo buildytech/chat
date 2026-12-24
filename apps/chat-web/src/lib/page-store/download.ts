@@ -114,8 +114,8 @@ export async function downloadPageZip(page: CreatorPage, options: DualExportOpti
 	const suffix = choice.framework === "laravel-go-ssr" ? "laravel-go-ssr" : choice.framework === "templ" ? `templ-${choice.preset}` : choice.framework === "vite-svelte-spa" ? "vite-svelte-spa" : "pack";
 	const name = `${page.slug || "page"}-${suffix}.zip`;
 	if (saver?.available(bytes.byteLength)) {
-		const outcome = await saver.save(bytes, name).catch(() => null);
-		if (outcome) return images;
+		await saver.save(bytes, name);
+		return images;
 	}
 	const buffer = new ArrayBuffer(bytes.byteLength);
 	new Uint8Array(buffer).set(bytes);

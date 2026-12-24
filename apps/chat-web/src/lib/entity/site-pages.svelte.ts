@@ -12,6 +12,7 @@ import {
 	type Project
 } from "$lib/project";
 import { addSiteRoute, readEditableEntityExt } from "./cms-store";
+import { isEditoryArticlePage, markdownFromPage, pageFromEditoryMarkdown } from "./editory-preview";
 import { createLaravelStarterPreset } from "./starter-preset";
 
 let activeRoutePath = $state("/");
@@ -37,6 +38,11 @@ export function getActiveRoute(): string {
 	return activeRoutePath;
 }
 
+/** Reset active route to home (called when switching or creating a project so a previous project's route never leaks). */
+export function resetActiveRoute(): void {
+	activeRoutePath = "/";
+}
+
 export function getSiteRoutes(project: Project | null = getSelectedProject()): SiteRoute[] {
 	const ext = readEditableEntityExt(project?.ext?.entity);
 	const routes = ext?.siteGraph?.routes;
@@ -44,12 +50,21 @@ export function getSiteRoutes(project: Project | null = getSelectedProject()): S
 	return [{ path: "/", pageSlug: "home", title: project?.title?.trim() || "Home", kind: "static" }];
 }
 
+function siteDisplayName(project: Project | null, stored: Record<string, CreatorPage>): string {
+	const homeTitle = stored["/"]?.title?.trim();
+	if (homeTitle) return homeTitle;
+	const ext = readEditableEntityExt(project?.ext?.entity);
+	const homeRouteTitle = ext?.siteGraph?.routes.find((r) => normalizeRoutePath(r.path) === "/")?.title?.trim();
+	if (homeRouteTitle && homeRouteTitle.toLowerCase() !== "home") return homeRouteTitle;
+	return "Site";
+}
+
 function starterCopyForRoute(route: SiteRoute, siteTitle: string): { badge: string; title: string; description: string; ctaText: string; ctaHref: string } {
 	const p = normalizeRoutePath(route.path);
 	if (p === "/contact") {
 		return {
 			badge: "Get in Touch",
-			title: "Contact " + siteTitle,
+			title: route.title || "Contact",
 			description: "Send a message, request a quote, or schedule a conversation with our team.",
 			ctaText: "Back to Home",
 			ctaHref: "/"
@@ -58,7 +73,7 @@ function starterCopyForRoute(route: SiteRoute, siteTitle: string): { badge: stri
 	if (p === "/about") {
 		return {
 			badge: "About",
-			title: "About " + siteTitle,
+			title: route.title || "About",
 			description: "Our story, craft, and the principles behind everything we build.",
 			ctaText: "Contact Us",
 			ctaHref: "/contact"
@@ -67,31 +82,31 @@ function starterCopyForRoute(route: SiteRoute, siteTitle: string): { badge: stri
 	if (p === "/posts" || p === "/blog") {
 		return {
 			badge: "Journal",
-			title: route.title + " — " + siteTitle,
-			description: "Guides, product notes, and field stories published from our CMS collections.",
+			title: route.title || "Blog",
+			description: "Guides, stories, and updates published from our CMS.",
 			ctaText: "Contact Us",
 			ctaHref: "/contact"
 		};
 	}
-	if (p === "/shop" || p === "/products") {
+	if (p === "/shop" || p === "/products" || p === "/catalog") {
 		return {
 			badge: "Catalog",
-			title: route.title + " — " + siteTitle,
+			title: route.title || "Catalog",
 			description: "Explore our latest offerings, pricing, and featured packages.",
 			ctaText: "Ask a Question",
 			ctaHref: "/contact"
 		};
 	}
 	return {
-		badge: route.title,
-		title: p === "/" ? siteTitle : route.title + " — " + siteTitle,
-		description: "Editable " + route.title + " page ready for UI8Kit sections and rich EditorY content.",
+		badge: route.title || routeSlug(p),
+		title: p === "/" ? siteTitle : route.title || routeSlug(p),
+		description: route.title || siteTitle,
 		ctaText: p === "/" ? "Contact Us" : "Back to Home",
 		ctaHref: p === "/" ? "/contact" : "/"
 	};
 }
 
-function starterPageForRoute(route: SiteRoute, siteTitle = "My Site"): CreatorPage {
+function starterPageForRoute(route: SiteRoute, siteTitle = "Site", locale = "en"): CreatorPage {
 	const slug = routeSlug(route.path);
 	const copy = starterCopyForRoute(route, siteTitle);
 	return parsePage({
@@ -99,7 +114,7 @@ function starterPageForRoute(route: SiteRoute, siteTitle = "My Site"): CreatorPa
 		id: "page-" + slug,
 		slug,
 		title: route.title || siteTitle,
-		locale: "en",
+		locale,
 		blocks: [
 			{
 				id: "hero-" + slug,
@@ -151,8 +166,17 @@ export function switchActiveRoute(rawPath: string): boolean {
 		title: routeSlug(nextPath),
 		kind: "static"
 	};
-	const nextPage = stored[nextPath] ?? starterPageForRoute(route, project.title?.trim() || "My Site");
-	if (!stored[nextPath]) savePageForRoute(nextPath, nextPage);
+	const editoryMap = readRouteMarkdownMap(project);
+	const editoryMd = editoryMap[nextPath];
+	const locale = stored["/"]?.locale || currentPage?.locale || "en";
+	let nextPage = stored[nextPath];
+	if (editoryMd && (!nextPage || isEditoryArticlePage(nextPage))) {
+		nextPage = parsePage(pageFromEditoryMarkdown(nextPath, editoryMd, route.title || routeSlug(nextPath), locale));
+		savePageForRoute(nextPath, nextPage);
+	} else if (!nextPage) {
+		nextPage = starterPageForRoute(route, siteDisplayName(project, stored), locale);
+		savePageForRoute(nextPath, nextPage);
+	}
 	setCurrentPage(nextPage, getPageRevision());
 	return true;
 }
@@ -164,8 +188,11 @@ export function createNewRoutePage(label: string, rawPath: string, inNav = true)
 	const cleanLabel = label.trim() || routeSlug(cleanPath);
 	if (!project) return { ok: false, path: cleanPath };
 
+	const stored = readStoredRoutePages(project);
+	const siteName = siteDisplayName(project, stored);
+	const locale = stored["/"]?.locale || getCurrentPage()?.locale || "en";
 	const existingExt: EntityProjectExtension =
-		readEditableEntityExt(project?.ext?.entity) ?? createLaravelStarterPreset(project.title?.trim() || "My Site");
+		readEditableEntityExt(project?.ext?.entity) ?? createLaravelStarterPreset(siteName);
 	const already = existingExt.siteGraph?.routes.some((r) => normalizeRoutePath(r.path) === cleanPath);
 	const nextExt = already
 		? existingExt
@@ -174,26 +201,12 @@ export function createNewRoutePage(label: string, rawPath: string, inNav = true)
 
 	const starter = starterPageForRoute(
 		{ path: cleanPath, pageSlug: routeSlug(cleanPath), title: cleanLabel, kind: "static" },
-		project.title?.trim() || "My Site"
+		siteName,
+		locale
 	);
 	savePageForRoute(cleanPath, starter);
 	switchActiveRoute(cleanPath);
 	return { ok: true, path: cleanPath };
-}
-
-function defaultMarkdownForRoute(routePath: string, label: string): string {
-	const slug = routeSlug(routePath);
-	return [
-		"---",
-		"description: " + label + " page rich content",
-		"slug: " + slug,
-		"ogTitle: " + label,
-		"---",
-		"",
-		"## " + label,
-		"",
-		"Write structured copy, quotes, and figures for **" + routePath + "** with EditorY."
-	].join("\n");
 }
 
 function readRouteMarkdownMap(project: Project | null = getSelectedProject()): Record<string, string> {
@@ -215,8 +228,10 @@ export function getRouteMarkdown(routePath: string, project: Project | null = ge
 	const norm = normalizeRoutePath(routePath);
 	const map = readRouteMarkdownMap(project);
 	if (typeof map[norm] === "string") return map[norm];
+	const stored = readStoredRoutePages(project);
+	const page = stored[norm] ?? (norm === activeRoutePath ? getCurrentPage() : null);
 	const route = getSiteRoutes(project).find((r) => normalizeRoutePath(r.path) === norm);
-	return defaultMarkdownForRoute(norm, route?.title || routeSlug(norm));
+	return markdownFromPage(norm, page, route?.title || routeSlug(norm));
 }
 
 export function setRouteMarkdown(routePath: string, markdown: string): void {
@@ -230,6 +245,15 @@ export function setRouteMarkdown(routePath: string, markdown: string): void {
 		markdown: pages["/"] ?? markdown,
 		pages
 	});
+	const stored = readStoredRoutePages(project);
+	const existing = stored[norm];
+	if (!existing || isEditoryArticlePage(existing)) {
+		const route = getSiteRoutes(project).find((r) => normalizeRoutePath(r.path) === norm);
+		const locale = stored["/"]?.locale || getCurrentPage()?.locale || "en";
+		const articlePage = parsePage(pageFromEditoryMarkdown(norm, markdown, route?.title || routeSlug(norm), locale));
+		savePageForRoute(norm, articlePage);
+		if (norm === activeRoutePath) setCurrentPage(articlePage, getPageRevision());
+	}
 }
 
 /** Intercept internal <a href> clicks inside the preview iframe; returns missing route path or null. */

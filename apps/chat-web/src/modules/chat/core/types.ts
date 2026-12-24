@@ -44,6 +44,8 @@ export type ChatProposalState = {
 	entity?: EntityProjectExtension;
 	sitePages?: Record<string, PageV2>;
 	editory?: Record<string, string>;
+	/** Route path that this proposal targets (e.g. "/", "/catalog"). */
+	targetRoute?: string;
 };
 
 export type ChatRunRecord = {

@@ -323,6 +323,14 @@
 		"code.tabSvelte": "Svelte",
 		"code.tabGoTemplate": "Go html/template",
 		"code.tabSiteGraph": "Site Graph",
-		"code.templateSwitcher": "Template views"
+		"code.templateSwitcher": "Template views",
+		"workspace.zipFailed": "Could not save ZIP: {reason}",
+		"workspace.zipSaved": "ZIP saved.",
+		"settings.quarantineRestore": "Restore chat",
+		"settings.quarantineRestored": "Chat restored to the project list.",
+		"settings.quarantineRestoreFailed": "Could not restore: {reason}",
+		"sidebar.quarantineBadge": "Quarantine ({count})",
+		"preview.contactFormTitle": "Contact form",
+		"preview.contactFormPreviewNote": "Interactive preview of the site's contact form ({endpoint})."
 	}
 }

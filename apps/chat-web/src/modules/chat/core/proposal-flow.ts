@@ -7,6 +7,7 @@ import { staleBlocks } from "@buildytech/chat-agent";
 import { t } from "../../../lib/i18n/dictionary";
 import { getLastAppliedPage } from "../../../lib/page-store";
 import { addSiteRoute, readEditableEntityExt } from "../../../lib/entity/cms-store.ts";
+import { extractEditoryTitle, pageFromEditoryMarkdown } from "../../../lib/entity/editory-preview.ts";
 import { getActiveRoute, normalizeRoutePath, readStoredRoutePages, routeSlug, setRouteMarkdown } from "../../../lib/entity/site-pages.svelte.ts";
 import { applyPending, discardPending, getSelectedProject, setProjectEntityExtension, setProjectPagesExtension } from "../../../lib/project/store.svelte.ts";
 import { commitSession, getSelectedSession, run } from "./chat.svelte.ts";
@@ -34,25 +35,36 @@ export function applyProposal(): boolean {
 		setProjectEntityExtension(nextEntity);
 	}
 	const activePage = getLastAppliedPage();
-	if (activePage || pendingBefore?.proposal?.sitePages) {
-		const mergedPages: Record<string, unknown> = { ...readStoredRoutePages(getSelectedProject()) };
-		if (activePage) mergedPages[normalizeRoutePath(getActiveRoute())] = activePage;
-		if (pendingBefore?.proposal?.sitePages) {
-			for (const [rp, pg] of Object.entries(pendingBefore.proposal.sitePages)) {
-				mergedPages[normalizeRoutePath(rp)] = JSON.parse(JSON.stringify(pg));
-			}
+	const targetRoute = normalizeRoutePath(pendingBefore?.proposal?.targetRoute || getActiveRoute());
+	const mergedPages: Record<string, unknown> = { ...readStoredRoutePages(getSelectedProject()) };
+	if (activePage) mergedPages[targetRoute] = activePage;
+	if (pendingBefore?.proposal?.sitePages) {
+		for (const [rp, pg] of Object.entries(pendingBefore.proposal.sitePages)) {
+			mergedPages[normalizeRoutePath(rp)] = JSON.parse(JSON.stringify(pg));
 		}
-		setProjectPagesExtension(mergedPages);
 	}
+	const pageLocale = activePage?.locale || pendingBefore?.proposal?.locale || "en";
 	if (pendingBefore?.proposal?.editory) {
 		for (const [rp, md] of Object.entries(pendingBefore.proposal.editory)) {
 			const norm = normalizeRoutePath(rp);
+			const articleTitle = extractEditoryTitle(md) ?? routeSlug(norm);
 			setRouteMarkdown(norm, md);
-			if (nextEntity && !nextEntity.siteGraph?.routes.some((r: { path: string }) => normalizeRoutePath(r.path) === norm)) {
-				nextEntity = addSiteRoute(nextEntity, { path: norm, pageSlug: routeSlug(norm), title: routeSlug(norm), kind: "static" }, false);
+			if (!mergedPages[norm]) {
+				mergedPages[norm] = pageFromEditoryMarkdown(norm, md, articleTitle, pageLocale);
+			}
+			if (nextEntity) {
+				const existing = nextEntity.siteGraph?.routes.find((r: { path: string }) => normalizeRoutePath(r.path) === norm);
+				if (!existing) {
+					nextEntity = addSiteRoute(nextEntity, { path: norm, pageSlug: routeSlug(norm), title: articleTitle, kind: "static" }, false);
+				} else if (existing.title === routeSlug(norm) && articleTitle !== existing.title) {
+					existing.title = articleTitle;
+				}
 			}
 		}
 		if (nextEntity) setProjectEntityExtension(nextEntity);
+	}
+	if (activePage || pendingBefore?.proposal?.sitePages || pendingBefore?.proposal?.editory) {
+		setProjectPagesExtension(mergedPages);
 	}
 	// Re-read: the project got its page id, revision and history entry; the chat marks its latest Build proposal applied.
 	const session = getSelectedSession();
