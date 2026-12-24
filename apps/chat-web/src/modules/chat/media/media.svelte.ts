@@ -11,6 +11,7 @@ import { MEDIA_SLOT_CONCURRENCY } from "@buildytech/chat-agent";
 import { generateCandidates } from "./client.ts";
 import { getProviderStatus, mediaDraw, noteSpend, refreshProviders } from "../browser/providers.svelte.ts";
 import { t } from "../../../lib/i18n/dictionary";
+import { localizedRunError } from "../core/run-errors.ts";
 import { defaultStyle, imageSlots, mediaPrompt, type ImageSlot } from "./slots.ts";
 
 export { COMPOSER_MODES, getComposerMode, setComposerMode, type ComposerMode } from "../core/composer-mode.svelte.ts";
@@ -75,7 +76,7 @@ export async function generateSlot(key: string): Promise<boolean> {
 		}
 		const out = await generateCandidates(mediaPrompt(slot, mediaStyle(), extra), slot.aspect, CANDIDATES_PER_SLOT, undefined, { provider, model });
 		if (!out.ok) {
-			errors = { ...errors, [key]: out.code === "provider_unauthorized" ? localizedRunError(out.code, out.message, modelId, undefined, provider) : `${out.code}: ${out.message}` };
+			errors = { ...errors, [key]: out.code === "provider_unauthorized" ? localizedRunError(out.code, out.message, model, undefined, provider) : `${out.code}: ${out.message}` };
 			return false;
 		}
 		noteSpend("media", provider, out.costUsdTicks);

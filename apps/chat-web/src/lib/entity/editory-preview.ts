@@ -215,7 +215,25 @@ export function isStarterStubPage(page: PageV2 | null | undefined): boolean {
 	return false;
 }
 
-export type PreviewContactForm = {
+/** EditorY Markdown stored for a route in project.ext.editory (`pages[route]`, or the legacy `markdown` on "/"). */
+export function editoryMarkdownForRoute(rawEditory: unknown, activeRoute: string): string | null {
+	if (!rawEditory || typeof rawEditory !== "object" || Array.isArray(rawEditory)) return null;
+	const pages: unknown = Reflect.get(rawEditory, "pages");
+	if (pages && typeof pages === "object" && !Array.isArray(pages)) {
+		const md: unknown = Reflect.get(pages, activeRoute);
+		if (typeof md === "string") return md;
+	}
+	const legacy: unknown = Reflect.get(rawEditory, "markdown");
+	if (activeRoute === "/" && typeof legacy === "string") return legacy;
+	return null;
+}
+
+/** `<input type>` for a contact form field; a textarea is rendered separately, anything unknown falls back to text. */
+export function previewInputType(inputType: string): "text" | "email" | "tel" {
+	return inputType === "email" || inputType === "tel" ? inputType : "text";
+}
+
+type PreviewContactForm = {
 	endpoint: string;
 	submitLabel: string;
 	successMessage: string;
@@ -231,7 +249,7 @@ const CONTACT_SLUGS = new Set(["contact", "contacts", "contact-us", "feedback", 
  * restaurant project opens on "/" while showing the contact page), so the route alone misses it.
  * Only the home route is considered, so other routes never pick up a stale contact document.
  */
-export function isContactPageDocument(activeRoute: string, page: PageV2 | null | undefined): boolean {
+function isContactPageDocument(activeRoute: string, page: PageV2 | null | undefined): boolean {
 	if (!page) return false;
 	const normRoute = activeRoute.trim().replace(/\/+$/, "") || "/";
 	if (normRoute !== "/") return false;

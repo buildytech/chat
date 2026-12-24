@@ -6,7 +6,7 @@ import { ChevronDown, FolderArchive, PanelLeftOpen, PanelLeftClose } from "$lib/
 	import Text from "$registry/kit/ui/text/Text.svelte";
 	import { t } from "$lib/i18n/dictionary";
 	import { getProjectSkin, getSelectedProject } from "$lib/project";
-	import { downloadPageZip, getCurrentPage, readProjectEntityExtension, type ExportChoice, type TemplPreset } from "$lib/page-store";
+	import { downloadPageZip, getCurrentPage, readProjectEntityExtension, type CreatorPage, type ExportChoice, type TemplPreset } from "$lib/page-store";
 	import CreatorZipMenu, { PRESET_LABEL } from "./CreatorZipMenu.svelte";
 	import { imageEncoder, imageSources, zipSaver } from "$lib/modules/registry.svelte";
 	import { packSkinOptions } from "$lib/theme/custom-skin.svelte";
@@ -51,8 +51,9 @@ import { ChevronDown, FolderArchive, PanelLeftOpen, PanelLeftClose } from "$lib/
 		zipError = null;
 		zipSaved = false;
 		try {
-			const plainPage = $state.snapshot(page);
-			const rawEntity = $state.snapshot(getSelectedProject()?.ext.entity);
+			const plainPage: CreatorPage = JSON.parse(JSON.stringify(page));
+			const storedEntity = getSelectedProject()?.ext.entity;
+			const rawEntity: unknown = storedEntity === undefined ? undefined : JSON.parse(JSON.stringify(storedEntity));
 			const entity = readProjectEntityExtension(plainPage, rawEntity);
 			if (rawEntity && !entity) {
 				zipEntityError = true;

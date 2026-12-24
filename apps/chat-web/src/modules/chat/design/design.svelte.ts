@@ -6,6 +6,7 @@ import { getSelectedModelId } from "../browser/models.svelte.ts";
 import { effectiveProvider, getRoleChoices, noteSpend } from "../browser/providers.svelte.ts";
 import { getSelectedProject, putProject } from "../../../lib/project/store.svelte.ts";
 import { t } from "../../../lib/i18n/dictionary";
+import { localizedRunError } from "../core/run-errors.ts";
 import { saveBrandSkin } from "../../../lib/theme/brand-skins.svelte.ts";
 import { brandSkinOf, brandSkinsOf, designExtOf, editedBrandSkin, newBrandSkinId, revisionOf, sameBrandSkinContent, withDesignExt, type BrandSkinRecord, type DesignExt, type DesignMessage } from "../../../lib/theme/brand-skins.ts";
 import { runDesignTurn, type DesignBase } from "../../../lib/theme/design-turn.ts";

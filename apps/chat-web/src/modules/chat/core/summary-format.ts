@@ -105,7 +105,7 @@ const TECHNICAL_SUMMARY_LINE = /^(?:Gate:|Проверка:|Written:\s*["«]|З�
 const WRITTEN_TITLE = /^(?:Written|Записано):\s*["«](.+?)["»]/i;
 const PAGES_LINE = /^(?:Pages updated:|Обновлены страницы:)/i;
 
-export type SavedReplySummary = {
+type SavedReplySummary = {
 	cleanText: string;
 	extractedNotes: string[];
 	/** Title from a removed "Written" line, used to phrase a plain reply when nothing plain remains. */

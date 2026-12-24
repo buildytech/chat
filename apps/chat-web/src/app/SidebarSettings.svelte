@@ -55,7 +55,7 @@
 			>
 		</Group>
 		{#if hasScreen}
-			<Link href={`${base}/settings`} class="flex w-full items-center justify-between rounded border border-border bg-background px-2 py-1.5 text-xs font-medium text-foreground hover:bg-accent" data-action="open-settings-screen">{t("settings.screenLink")}</Link>
+			<Link href={`${base}/settings`} class="flex w-full items-center justify-between rounded border border-border bg-background px-2 py-1 text-xs font-medium text-foreground hover:bg-accent" data-action="open-settings-screen">{t("settings.screenLink")}</Link>
 		{/if}
 		<!-- The chat UI theme (ADR 0026): system / dark / light; the preview keeps its own skin. -->
 		<Text tag="p" class="text-xs font-medium text-foreground" id="creator-settings-theme-label"

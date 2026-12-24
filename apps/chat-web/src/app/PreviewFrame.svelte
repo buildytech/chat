@@ -13,7 +13,7 @@
 	import { blocksOf, getCurrentPage } from "$lib/page-store";
 	import { getSelectedProject } from "$lib/project";
 	import { readEditableEntityExt } from "$lib/entity/cms-store";
-	import { hasMeaningfulEditoryMarkdown, isStarterStubPage, pageFromEditoryMarkdown, resolvePreviewContactForm, contactFormInsertIndex } from "$lib/entity/editory-preview";
+	import { previewInputType, editoryMarkdownForRoute, hasMeaningfulEditoryMarkdown, isStarterStubPage, pageFromEditoryMarkdown, resolvePreviewContactForm, contactFormInsertIndex } from "$lib/entity/editory-preview";
 	import { getActiveRoute, normalizeRoutePath } from "$lib/entity/site-pages.svelte";
 	import PreviewBlock from "./PreviewBlock.svelte";
 	import { previewSettings } from "$lib/browser/preview-settings.svelte";
@@ -25,15 +25,7 @@
 	const blocks = $derived.by(() => {
 		if (!page) return [];
 		if (isStarterStubPage(page)) {
-			const project = getSelectedProject();
-			const rawEditory = project?.ext?.editory;
-			const md = rawEditory && typeof rawEditory === "object" && !Array.isArray(rawEditory)
-				? (typeof (rawEditory as { pages?: Record<string, unknown> }).pages?.[activeRoute] === "string"
-					? String((rawEditory as { pages?: Record<string, unknown> }).pages?.[activeRoute])
-					: activeRoute === "/" && typeof (rawEditory as { markdown?: unknown }).markdown === "string"
-						? String((rawEditory as { markdown?: unknown }).markdown)
-						: null)
-				: null;
+			const md = editoryMarkdownForRoute(getSelectedProject()?.ext?.editory, activeRoute);
 			if (hasMeaningfulEditoryMarkdown(md)) {
 				return blocksOf(pageFromEditoryMarkdown(activeRoute, md, page.title || activeRoute, page.locale));
 			}
@@ -87,7 +79,7 @@
 										></textarea>
 									{:else}
 										<Input
-											type={field.inputType}
+											type={previewInputType(field.inputType)}
 											name={field.name}
 											required={Boolean(field.required)}
 											class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"

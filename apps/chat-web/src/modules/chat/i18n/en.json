@@ -132,7 +132,6 @@
 		"composer.details": "Connection and usage",
 		"message.copyMarkdown": "Copy Markdown",
 		"message.copyFailed": "Could not copy. Select the message and copy it manually.",
-		"diff.title": "Changes",
 		"diff.page": "Page: {list}",
 		"diff.added": "Added: {block}",
 		"diff.removed": "Removed: {block}",
@@ -249,7 +248,6 @@
 		"proposal.targetPage": "Applies to page: {route}",
 		"proposal.targetPages": "Pages to update: {routes}",
 		"summary.pagesUpdated": "Pages updated: {routes}.",
-		"summary.technicalNotes": "Technical notes: {notes}",
 		"message.details": "Details",
 		"summary.pageUpdated": "Updated page: {route}.",
 		"summary.pageUpdatedTitled": "Updated the page \"{title}\"."
