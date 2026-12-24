@@ -52,7 +52,8 @@ export async function providerStep(input: ProviderRequest & { apiKey: string; ba
 	});
 	if (!res.ok) {
 		const body = await res.text().catch(() => "");
-		const failure = classifyProviderFailure(res.status, body.slice(0, 240));
+		const providerName = input.wire === "openrouter" ? "OpenRouter" : "xAI";
+		const failure = classifyProviderFailure(res.status, body.slice(0, 240), providerName);
 		return { ok: false, error: { ...failure, status: res.status, retryAfterMs: retryAfterMs(res.headers.get("retry-after")), elapsedMs: Date.now() - requestStarted }, usage: errorUsage(body), requestInfo };
 	}
 	const payload = (await res.json()) as {

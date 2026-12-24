@@ -182,3 +182,87 @@ export function markdownFromPage(routePath: string, page: PageV2 | null | undefi
 	}
 	return lines.join("\n") + "\n";
 }
+
+const STARTER_STUB_DESCRIPTIONS = new Set([
+	"send a message, request a quote, or schedule a conversation with our team.",
+	"our story, craft, and the principles behind everything we build.",
+	"guides, product notes, and field stories published from our cms collections.",
+	"guides, stories, and updates published from our cms.",
+	"explore our latest offerings, pricing, and featured packages."
+]);
+
+/** True when EditorY Markdown has real user/agent content rather than an empty or legacy placeholder stub. */
+export function hasMeaningfulEditoryMarkdown(markdown: string | null | undefined): markdown is string {
+	if (typeof markdown !== "string") return false;
+	const trimmed = markdown.trim();
+	if (!trimmed) return false;
+	if (/Write structured copy, quotes, and figures for .+ with EditorY/i.test(trimmed)) return false;
+	return true;
+}
+
+/** True when a stored route page is an auto-generated starter/legacy stub that should be replaced by real EditorY content. */
+export function isStarterStubPage(page: PageV2 | null | undefined): boolean {
+	if (!page || page.blocks.length !== 1) return false;
+	const block = page.blocks[0];
+	if (!block || block.item !== "hero-simple" || !block.id.startsWith("hero-")) return false;
+	const props = block.props && typeof block.props === "object" ? block.props : {};
+	const desc = typeof Reflect.get(props, "description") === "string" ? String(Reflect.get(props, "description")).trim() : "";
+	const title = typeof Reflect.get(props, "title") === "string" ? String(Reflect.get(props, "title")).trim() : "";
+	const badge = typeof Reflect.get(props, "badge") === "string" ? String(Reflect.get(props, "badge")).trim() : "";
+	if (/^Editable .+ page ready for UI8Kit sections and rich EditorY content\.?$/i.test(desc)) return true;
+	if (STARTER_STUB_DESCRIPTIONS.has(desc.toLowerCase())) return true;
+	if (!desc || desc === title || desc === badge) return true;
+	return false;
+}
+
+export type PreviewContactForm = {
+	endpoint: string;
+	submitLabel: string;
+	successMessage: string;
+	fields: ReadonlyArray<{ name: string; label: string; inputType: string; required?: boolean }>;
+};
+
+const CONTACT_ROUTES = new Set(["/contact", "/contacts", "/contact-us", "/feedback"]);
+
+function isRussianPage(page: PageV2 | null | undefined): boolean {
+	if (page?.locale?.toLowerCase().startsWith("ru")) return true;
+	const sample = [page?.title ?? "", ...(page?.blocks ?? []).map((b) => JSON.stringify(b.props ?? {}))].join(" ");
+	return /[\u0400-\u04FF]/.test(sample);
+}
+
+/** Resolve the contact form to render in Preview: uses ext.mutations.contactForm when present, or a clean fallback on /contact. */
+export function resolvePreviewContactForm(
+	activeRoute: string,
+	ext: { mutations?: { contactForm?: PreviewContactForm } } | null | undefined,
+	page: PageV2 | null | undefined
+): PreviewContactForm | null {
+	const normRoute = activeRoute.trim().replace(/\/+$/, "") || "/";
+	const configured = ext?.mutations?.contactForm;
+	if (configured && Array.isArray(configured.fields) && configured.fields.length > 0) {
+		const endpoint = (configured.endpoint || "/contact").trim().replace(/\/+$/, "") || "/";
+		if (normRoute === endpoint || CONTACT_ROUTES.has(normRoute)) return configured;
+	}
+	if (!CONTACT_ROUTES.has(normRoute)) return null;
+	if (isRussianPage(page)) {
+		return {
+			endpoint: "/contact",
+			submitLabel: "Отправить",
+			successMessage: "Сообщение отправлено (демо в предпросмотре).",
+			fields: [
+				{ name: "name", label: "Имя", inputType: "text", required: true },
+				{ name: "email", label: "Email", inputType: "email", required: true },
+				{ name: "message", label: "Сообщение", inputType: "textarea", required: true }
+			]
+		};
+	}
+	return {
+		endpoint: "/contact",
+		submitLabel: "Send message",
+		successMessage: "Message received (preview mode).",
+		fields: [
+			{ name: "name", label: "Name", inputType: "text", required: true },
+			{ name: "email", label: "Email", inputType: "email", required: true },
+			{ name: "message", label: "Message", inputType: "textarea", required: true }
+		]
+	};
+}

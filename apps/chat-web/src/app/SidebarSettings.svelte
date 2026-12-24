@@ -54,6 +54,9 @@
 				onclick={onclose}><Icon size="sm"><X /></Icon></Button
 			>
 		</Group>
+		{#if hasScreen}
+			<Link href={`${base}/settings`} class="flex w-full items-center justify-between rounded border border-border bg-background px-2 py-1.5 text-xs font-medium text-foreground hover:bg-accent" data-action="open-settings-screen">{t("settings.screenLink")}</Link>
+		{/if}
 		<!-- The chat UI theme (ADR 0026): system / dark / light; the preview keeps its own skin. -->
 		<Text tag="p" class="text-xs font-medium text-foreground" id="creator-settings-theme-label"
 			>{t("settings.theme")}</Text
@@ -119,9 +122,6 @@
 		</Group>
 		<SettingsThemeImport />
 		<SettingsSessionFile />
-		{#if hasScreen}
-			<Link href={`${base}/settings`} class="px-2 py-1 text-xs underline" data-action="open-settings-screen">{t("settings.screenLink")}</Link>
-		{/if}
 		<Button
 			class="flex w-full items-center justify-start rounded px-2 py-1 text-xs text-destructive hover:bg-accent/70"
 			aria-haspopup="dialog"

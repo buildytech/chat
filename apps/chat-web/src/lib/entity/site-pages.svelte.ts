@@ -12,7 +12,7 @@ import {
 	type Project
 } from "$lib/project";
 import { addSiteRoute, readEditableEntityExt } from "./cms-store";
-import { isEditoryArticlePage, markdownFromPage, pageFromEditoryMarkdown } from "./editory-preview";
+import { hasMeaningfulEditoryMarkdown, isEditoryArticlePage, isStarterStubPage, markdownFromPage, pageFromEditoryMarkdown } from "./editory-preview";
 import { createLaravelStarterPreset } from "./starter-preset";
 
 let activeRoutePath = $state("/");
@@ -170,7 +170,7 @@ export function switchActiveRoute(rawPath: string): boolean {
 	const editoryMd = editoryMap[nextPath];
 	const locale = stored["/"]?.locale || currentPage?.locale || "en";
 	let nextPage = stored[nextPath];
-	if (editoryMd && (!nextPage || isEditoryArticlePage(nextPage))) {
+	if (hasMeaningfulEditoryMarkdown(editoryMd) && (!nextPage || isEditoryArticlePage(nextPage) || isStarterStubPage(nextPage))) {
 		nextPage = parsePage(pageFromEditoryMarkdown(nextPath, editoryMd, route.title || routeSlug(nextPath), locale));
 		savePageForRoute(nextPath, nextPage);
 	} else if (!nextPage) {
@@ -247,7 +247,7 @@ export function setRouteMarkdown(routePath: string, markdown: string): void {
 	});
 	const stored = readStoredRoutePages(project);
 	const existing = stored[norm];
-	if (!existing || isEditoryArticlePage(existing)) {
+	if (hasMeaningfulEditoryMarkdown(markdown) && (!existing || isEditoryArticlePage(existing) || isStarterStubPage(existing))) {
 		const route = getSiteRoutes(project).find((r) => normalizeRoutePath(r.path) === norm);
 		const locale = stored["/"]?.locale || getCurrentPage()?.locale || "en";
 		const articlePage = parsePage(pageFromEditoryMarkdown(norm, markdown, route?.title || routeSlug(norm), locale));

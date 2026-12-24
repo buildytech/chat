@@ -5,8 +5,10 @@ import { SYSTEM_BUILD, buildStarterCmsExtension, summarizeEntityForPrompt } from
 import { sessionDefIssues } from "../../packages/page-contract/src/session.ts";
 import { loadSessionsJson, restoreQuarantinedSession, useStorageForTests } from "../../apps/chat-web/src/lib/browser/persist.ts";
 import { STORAGE_KEYS, quarantine, readQuarantine, type StorageLike } from "../../apps/chat-web/src/lib/browser/storage-v1.ts";
-import { extractEditoryTitle, isEditoryArticlePage, markdownFromPage, pageFromEditoryMarkdown, parseEditoryMarkdown } from "../../apps/chat-web/src/lib/entity/editory-preview.ts";
-import { collectProposalRoutes, formatBuildSummary, formatLocalizedRunError } from "../../apps/chat-web/src/modules/chat/core/summary-format.ts";
+import { extractEditoryTitle, hasMeaningfulEditoryMarkdown, isEditoryArticlePage, isStarterStubPage, markdownFromPage, pageFromEditoryMarkdown, parseEditoryMarkdown, resolvePreviewContactForm } from "../../apps/chat-web/src/lib/entity/editory-preview.ts";
+import { collectProposalRoutes, formatBuildSummary, formatLocalizedRunError, splitLegacyGateNotes } from "../../apps/chat-web/src/modules/chat/core/summary-format.ts";
+import { prepareEntityExport } from "../../apps/chat-web/src/lib/page-store/entity-pack.ts";
+import { classifyProviderFailure } from "../../packages/provider-xai/src/errors.ts";
 import chatEn from "../../apps/chat-web/src/modules/chat/i18n/en.json" with { type: "json" };
 import chatRu from "../../apps/chat-web/src/modules/chat/i18n/ru.json" with { type: "json" };
 
@@ -148,4 +150,86 @@ test("Item 8: formatLocalizedRunError names the provider on 401 provider_unautho
 	assert.match(ruMsg, /ключ/i);
 	const xaiMsg = formatLocalizedRunError("provider_unauthorized", "The provider rejected authentication.", "grok-4.20", tEn, undefined, "xai");
 	assert.match(xaiMsg, /xAI/);
+});
+
+test("Follow-up 1: prepareEntityExport handles Proxy-wrapped page and entity without DataCloneError", () => {
+	const rawPage = emptyPage({ title: "Берёзка", locale: "ru", id: "p-proxy" });
+	const rawExt = buildStarterCmsExtension("Берёзка");
+	const proxiedPage = new Proxy(rawPage, {});
+	const proxiedExt = new Proxy(rawExt, {});
+	const prepared = prepareEntityExport(proxiedPage, proxiedExt);
+	assert.equal(prepared.resolvedPage.title, "Берёзка");
+	assert.ok(prepared.entityJson && prepared.entityJson.includes('"version": 3'));
+	assert.ok(prepared.fingerprint);
+});
+
+test("Follow-up 2: isStarterStubPage detects legacy blog placeholder so Content article replaces it in Preview", () => {
+	const legacyStub = {
+		version: 2 as const,
+		id: "page-blog-maslenitsa-2026",
+		slug: "blog-maslenitsa-2026",
+		title: "blog-maslenitsa-2026",
+		locale: "en",
+		blocks: [
+			{
+				id: "hero-blog-maslenitsa-2026",
+				item: "hero-simple",
+				props: {
+					badge: "blog-maslenitsa-2026",
+					title: "blog-maslenitsa-2026 — Сделай многостраничный сайт ресторана «Берёзка»:",
+					description: "Editable blog-maslenitsa-2026 page ready for UI8Kit sections and rich EditorY content.",
+					ctaText: "Back to Home",
+					ctaHref: "/"
+				}
+			}
+		]
+	};
+	assert.equal(isStarterStubPage(legacyStub), true);
+	assert.equal(hasMeaningfulEditoryMarkdown("# Масленица\nБлины с икрой"), true);
+	assert.equal(hasMeaningfulEditoryMarkdown("Write structured copy, quotes, and figures for /catalog with EditorY"), false);
+});
+
+test("Follow-up 3: resolvePreviewContactForm provides a fallback form on /contact for existing saved projects", () => {
+	const ruPage = emptyPage({ title: "Контакты — Берёзка", locale: "ru", id: "p-contact" });
+	const formRu = resolvePreviewContactForm("/contact", null, ruPage);
+	assert.ok(formRu);
+	assert.equal(formRu.endpoint, "/contact");
+	assert.equal(formRu.fields.length, 3);
+	assert.equal(formRu.submitLabel, "Отправить");
+	assert.equal(resolvePreviewContactForm("/about", null, ruPage), null);
+
+	const enPage = emptyPage({ title: "Contact", locale: "en", id: "p-contact-en" });
+	const formEn = resolvePreviewContactForm("/contact", undefined, enPage);
+	assert.ok(formEn);
+	assert.equal(formEn.submitLabel, "Send message");
+});
+
+test("Follow-up 4: splitLegacyGateNotes moves inline gate codes from old replies to Details and new errors stay plain", () => {
+	const oldReply = [
+		"Записано: «Берёзка», блоков: 3.",
+		"Проверка: исправлено ошибок после отказа гейта: 2 (entity_invalid; props_invalid)."
+	].join("\n");
+	const split = splitLegacyGateNotes(oldReply);
+	assert.equal(split.cleanText, "Записано: «Берёзка», блоков: 3.");
+	assert.equal(split.extractedNotes.length, 1);
+	assert.match(split.extractedNotes[0]!, /entity_invalid/);
+
+	const writeInvalid = formatLocalizedRunError("write_invalid", "invalid", "grok-4.20", tEn);
+	assert.doesNotMatch(writeInvalid, /write_invalid/);
+	const writeStuck = formatLocalizedRunError("write_stuck", "stuck", "grok-4.20", tRu);
+	assert.doesNotMatch(writeStuck, /write_stuck/);
+});
+
+test("Follow-up 5: chat i18n does not override sidebar.newChat with New chat", () => {
+	assert.equal((chatEn as { overrides?: Record<string, string> }).overrides?.["sidebar.newChat"], undefined);
+	assert.equal((chatRu as { overrides?: Record<string, string> }).overrides?.["sidebar.newChat"], undefined);
+});
+
+test("Follow-up 6: classifyProviderFailure names the provider on 401 when providerName is passed", () => {
+	const or401 = classifyProviderFailure(401, "invalid key", "OpenRouter");
+	assert.equal(or401.code, "provider_unauthorized");
+	assert.match(or401.message, /OpenRouter/);
+	assert.match(or401.message, /API key/i);
+	const xai401 = classifyProviderFailure(401, "invalid key", "xAI");
+	assert.match(xai401.message, /xAI/);
 });

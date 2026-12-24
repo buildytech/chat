@@ -7,10 +7,15 @@ export function retryAfterMs(value: string | null, now = Date.now()): number | u
 	return Number.isFinite(ms) && ms >= 0 ? ms : undefined;
 }
 
-export function classifyProviderFailure(status: number, snippet: string) {
+export function classifyProviderFailure(status: number, snippet: string, providerName?: string) {
 	// A key out of credit or over its spending limit (ADR 0068): the app shows the provider as "Limit reached".
 	if (isProviderLimit(status, snippet)) return { code: "provider_limit", message: "The provider key reached its credit or spending limit.", retryable: false };
-	if (status === 401) return { code: "provider_unauthorized", message: "The provider rejected authentication.", retryable: false };
+	if (status === 401) {
+		const message = providerName
+			? `${providerName} rejected the API key (401). Check or replace your ${providerName} key in Settings.`
+			: "The provider rejected authentication.";
+		return { code: "provider_unauthorized", message, retryable: false };
+	}
 	if (status === 403) return { code: "provider_forbidden", message: "The provider denied access.", retryable: false };
 	if (status === 429) return { code: "rate_limited", message: "The provider rate limit was reached.", retryable: true };
 	if (status >= 500) return { code: "provider_unavailable", message: "The provider service failed.", retryable: [500, 502, 503, 504].includes(status) };

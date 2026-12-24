@@ -13,6 +13,7 @@
 	import { blocksOf, getCurrentPage } from "$lib/page-store";
 	import { getSelectedProject } from "$lib/project";
 	import { readEditableEntityExt } from "$lib/entity/cms-store";
+	import { hasMeaningfulEditoryMarkdown, isStarterStubPage, pageFromEditoryMarkdown, resolvePreviewContactForm } from "$lib/entity/editory-preview";
 	import { getActiveRoute, normalizeRoutePath } from "$lib/entity/site-pages.svelte";
 	import PreviewBlock from "./PreviewBlock.svelte";
 	import { previewSettings } from "$lib/browser/preview-settings.svelte";
@@ -20,14 +21,28 @@
 	let { frame }: { frame: { reload: number } } = $props();
 
 	const page = $derived(getCurrentPage());
-	const blocks = $derived(page ? blocksOf(page) : []);
 	const activeRoute = $derived(normalizeRoutePath(getActiveRoute()));
+	const blocks = $derived.by(() => {
+		if (!page) return [];
+		if (isStarterStubPage(page)) {
+			const project = getSelectedProject();
+			const rawEditory = project?.ext?.editory;
+			const md = rawEditory && typeof rawEditory === "object" && !Array.isArray(rawEditory)
+				? (typeof (rawEditory as { pages?: Record<string, unknown> }).pages?.[activeRoute] === "string"
+					? String((rawEditory as { pages?: Record<string, unknown> }).pages?.[activeRoute])
+					: activeRoute === "/" && typeof (rawEditory as { markdown?: unknown }).markdown === "string"
+						? String((rawEditory as { markdown?: unknown }).markdown)
+						: null)
+				: null;
+			if (hasMeaningfulEditoryMarkdown(md)) {
+				return blocksOf(pageFromEditoryMarkdown(activeRoute, md, page.title || activeRoute, page.locale));
+			}
+		}
+		return blocksOf(page);
+	});
 	const contactForm = $derived.by(() => {
 		const ext = readEditableEntityExt(getSelectedProject()?.ext?.entity);
-		const form = ext?.mutations?.contactForm;
-		if (!form || !form.fields?.length) return null;
-		const endpoint = normalizeRoutePath(form.endpoint || "/contact");
-		return activeRoute === endpoint || activeRoute === "/contact" ? form : null;
+		return resolvePreviewContactForm(activeRoute, ext, page);
 	});
 	let formSubmitted = $state(false);
 	$effect(() => {

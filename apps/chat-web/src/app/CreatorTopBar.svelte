@@ -51,14 +51,15 @@ import { ChevronDown, FolderArchive, PanelLeftOpen, PanelLeftClose } from "$lib/
 		zipError = null;
 		zipSaved = false;
 		try {
-			const rawEntity = getSelectedProject()?.ext.entity;
-			const entity = readProjectEntityExtension(page, rawEntity);
+			const plainPage = $state.snapshot(page);
+			const rawEntity = $state.snapshot(getSelectedProject()?.ext.entity);
+			const entity = readProjectEntityExtension(plainPage, rawEntity);
 			if (rawEntity && !entity) {
 				zipEntityError = true;
 				return;
 			}
 			zipEntityError = false;
-			const images = await downloadPageZip(page, { ...packSkinOptions(getProjectSkin()), entity }, imageSources(), imageEncoder(), zipSaver(), choice);
+			const images = await downloadPageZip(plainPage, { ...packSkinOptions(getProjectSkin()), entity }, imageSources(), imageEncoder(), zipSaver(), choice);
 			remotePictures = images?.remote.length ?? 0;
 			zipSaved = true;
 		} catch (err) {

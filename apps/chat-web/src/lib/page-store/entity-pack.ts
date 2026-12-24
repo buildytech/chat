@@ -76,8 +76,11 @@ export function prepareEntityExport(
 	entity?: EntityProjectExtension | null,
 	seed?: EntitySeedData | null
 ): PreparedEntityExport {
-	const valid = parsePage(page);
-	if (!entity) {
+	const plainPage = JSON.parse(JSON.stringify(page));
+	const plainEntity: EntityProjectExtension | null | undefined = entity ? JSON.parse(JSON.stringify(entity)) : entity;
+	const plainSeed: EntitySeedData | null | undefined = seed ? JSON.parse(JSON.stringify(seed)) : seed;
+	const valid = parsePage(plainPage);
+	if (!plainEntity) {
 		return {
 			resolvedPage: valid,
 			entityJson: null,
@@ -90,29 +93,29 @@ export function prepareEntityExport(
 			mutations: {}
 		};
 	}
-	const issues = validatePageEntityExtension(valid, entity);
+	const issues = validatePageEntityExtension(valid, plainEntity);
 	if (issues.length > 0) {
 		const first = issues[0]!;
 		throw new Error(`Entity gate failed (${first.code} at ${first.path}): ${first.message}`);
 	}
-	const fingerprint = entityFingerprintV3(entity.model);
-	const normalizedSeed = normalizeSeed(entity, seed);
-	const resolvedPage = resolvePageEntityBindings(valid, entity, normalizedSeed, { locale: valid.locale });
-	const resolvedRoutes = entity.siteGraph ? resolveSiteRoutes(entity.siteGraph, normalizedSeed) : [];
-	const navigation = entity.siteGraph ? resolveSiteNavigation(entity.siteGraph) : [];
-	const routesJson = entity.siteGraph
-		? `${JSON.stringify({ schemaVersion: 1, homePath: entity.siteGraph.homePath, navigation, routes: resolvedRoutes }, null, 2)}\n`
+	const fingerprint = entityFingerprintV3(plainEntity.model);
+	const normalizedSeed = normalizeSeed(plainEntity, plainSeed);
+	const resolvedPage = resolvePageEntityBindings(valid, plainEntity, normalizedSeed, { locale: valid.locale });
+	const resolvedRoutes = plainEntity.siteGraph ? resolveSiteRoutes(plainEntity.siteGraph, normalizedSeed) : [];
+	const navigation = plainEntity.siteGraph ? resolveSiteNavigation(plainEntity.siteGraph) : [];
+	const routesJson = plainEntity.siteGraph
+		? `${JSON.stringify({ schemaVersion: 1, homePath: plainEntity.siteGraph.homePath, navigation, routes: resolvedRoutes }, null, 2)}\n`
 		: null;
 	return {
 		resolvedPage,
-		entityJson: `${JSON.stringify(entity.model, null, 2)}\n`,
+		entityJson: `${JSON.stringify(plainEntity.model, null, 2)}\n`,
 		seedJson: `${JSON.stringify(normalizedSeed, null, 2)}\n`,
 		routesJson,
 		fingerprint,
-		modelName: entity.model.name,
+		modelName: plainEntity.model.name,
 		resolvedRoutes,
 		navigation,
-		mutations: entity.mutations ?? {}
+		mutations: plainEntity.mutations ?? {}
 	};
 }
 

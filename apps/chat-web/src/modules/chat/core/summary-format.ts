@@ -96,3 +96,22 @@ export function formatLocalizedRunError(
 	if (code === "no_answer") return translate("run.noAnswer").replace("{code}", code);
 	return message;
 }
+
+const LEGACY_GATE_LINE = /^(?:Gate:\s*errors fixed after a rejected write:|Проверка:\s*исправлено ошибок после отказа гейта:)/i;
+
+/** Move legacy inline gate-fix lines from older saved replies into Details so chat bubbles stay plain language. */
+export function splitLegacyGateNotes(text: string): { cleanText: string; extractedNotes: string[] } {
+	const extractedNotes: string[] = [];
+	const kept: string[] = [];
+	for (const line of text.split("\n")) {
+		if (LEGACY_GATE_LINE.test(line.trim())) {
+			extractedNotes.push(line.trim());
+		} else {
+			kept.push(line);
+		}
+	}
+	return {
+		cleanText: kept.join("\n").replace(/\n{3,}/g, "\n\n").trim(),
+		extractedNotes
+	};
+}

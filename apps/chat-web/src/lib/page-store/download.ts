@@ -109,8 +109,14 @@ export type ZipSaver = { available: (size: number) => boolean; save: (bytes: Uin
 /** Builds and saves the ZIP (pictures encoded by `encode` when a module offers one, ADR 0062; saved by `saver` when it can); answers the pictures report, or null outside a browser. */
 export async function downloadPageZip(page: CreatorPage, options: DualExportOptions = {}, imageSources: readonly ImageSource[] = [], encode?: ImageEncode, saver?: ZipSaver, choice: ExportChoice = { framework: "vite-svelte-spa" }): Promise<LocalImages | null> {
 	if (typeof document === "undefined") return null;
-	const images = await localizeImages(page, chain(imageSources), encode);
-	const bytes = buildStoreZip(await packFor(page, { ...options, images }, choice));
+	const plainPage: CreatorPage = JSON.parse(JSON.stringify(page));
+	const plainOptions: DualExportOptions = {
+		...options,
+		...(options.entity ? { entity: JSON.parse(JSON.stringify(options.entity)) } : {}),
+		...(options.seed ? { seed: JSON.parse(JSON.stringify(options.seed)) } : {})
+	};
+	const images = await localizeImages(plainPage, chain(imageSources), encode);
+	const bytes = buildStoreZip(await packFor(plainPage, { ...plainOptions, images }, choice));
 	const suffix = choice.framework === "laravel-go-ssr" ? "laravel-go-ssr" : choice.framework === "templ" ? `templ-${choice.preset}` : choice.framework === "vite-svelte-spa" ? "vite-svelte-spa" : "pack";
 	const name = `${page.slug || "page"}-${suffix}.zip`;
 	if (saver?.available(bytes.byteLength)) {

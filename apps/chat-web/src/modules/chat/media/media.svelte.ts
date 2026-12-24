@@ -75,7 +75,7 @@ export async function generateSlot(key: string): Promise<boolean> {
 		}
 		const out = await generateCandidates(mediaPrompt(slot, mediaStyle(), extra), slot.aspect, CANDIDATES_PER_SLOT, undefined, { provider, model });
 		if (!out.ok) {
-			errors = { ...errors, [key]: `${out.code}: ${out.message}` };
+			errors = { ...errors, [key]: out.code === "provider_unauthorized" ? localizedRunError(out.code, out.message, modelId, undefined, provider) : `${out.code}: ${out.message}` };
 			return false;
 		}
 		noteSpend("media", provider, out.costUsdTicks);

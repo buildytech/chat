@@ -18,6 +18,7 @@ import { Copy, Check, Pencil, Share2, ThumbsDown, ThumbsUp } from "$lib/shell-ic
 	import MarkdownText from "./MarkdownText.svelte";
 	import ProposalDiff from "./ProposalDiff.svelte";
 	import { askAnswerActions } from "../core/ask-actions.ts";
+	import { splitLegacyGateNotes } from "../core/summary-format.ts";
 
 	let {
 		message,
@@ -35,8 +36,10 @@ import { Copy, Check, Pencil, Share2, ThumbsDown, ThumbsUp } from "$lib/shell-ic
 
 	const run = $derived(message.run);
 	const proposal = $derived(message.proposal);
-	const body = $derived(message.text);
-	const askActions = $derived(message.mode === "ask" && message.answer ? askAnswerActions(message.text) : null);
+	const parsedText = $derived(message.role === "assistant" ? splitLegacyGateNotes(message.text) : { cleanText: message.text, extractedNotes: [] });
+	const body = $derived(parsedText.cleanText);
+	const technicalNotes = $derived([...(proposal?.warnings ?? []), ...parsedText.extractedNotes]);
+	const askActions = $derived(message.mode === "ask" && message.answer ? askAnswerActions(parsedText.cleanText) : null);
 
 	const mine = $derived(message.role === "user");
 
@@ -125,7 +128,7 @@ import { Copy, Check, Pencil, Share2, ThumbsDown, ThumbsUp } from "$lib/shell-ic
 					<Text tag="span" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
 						{message.mode === "ask" ? t("ask.answerAsk") : proposal ? t("ask.answerBuildProposal") : t("ask.answerBuild")}
 					</Text>
-					<MarkdownText source={message.text} />
+					<MarkdownText source={body} />
 					<!-- An answer without a proposal is a turn with no accepted write_page: the host says so, whatever the text claims (ADR 0035, 0071). -->
 					{#if !proposal}
 						{#if askActions?.claimsApplied}
@@ -186,9 +189,9 @@ import { Copy, Check, Pencil, Share2, ThumbsDown, ThumbsUp } from "$lib/shell-ic
 								{t("usage.tools").replace("{list}", run.tools.join(", "))}
 							</Text>
 						{/if}
-						{#if proposal?.warnings?.length}
+						{#if technicalNotes.length}
 							<Text tag="p" class="text-xs text-muted-foreground" data-slot="proposal-technical-notes">
-								{t("summary.technicalNotes").replace("{notes}", proposal.warnings.join(" · "))}
+								{t("summary.technicalNotes").replace("{notes}", technicalNotes.join(" · "))}
 							</Text>
 						{/if}
 						<UsageCost cost={run.usage?.cost} />

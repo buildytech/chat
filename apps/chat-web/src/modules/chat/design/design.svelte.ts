@@ -133,7 +133,7 @@ export async function designSend(text: string): Promise<void> {
 			return;
 		}
 		const issues = result.issues;
-		const detail = result.code && result.message ? `${result.message} (${result.code})` : (result.message ?? t("design.rejected"));
+		const detail = result.code === "provider_unauthorized" ? localizedRunError(result.code, result.message ?? "", modelId, undefined, provider) : (result.code && result.message ? `${result.message} (${result.code})` : (result.message ?? t("design.rejected")));
 		lastError = issues.length ? (result.message ?? t("design.rejected")) : detail;
 		reply(issues.length ? issues.map((issue) => `${issue.path}: ${issue.message}`).join("\n") : detail, { issues });
 	} catch (error) {
