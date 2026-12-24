@@ -70,6 +70,7 @@
       "page-ui.test.ts",
       "persist.test.ts",
       "preview-window.test.ts",
+      "preview-site-nav.test.ts",
       "project-split.test.ts",
       "proposal-state.test.ts",
       "security-headers.test.ts",
