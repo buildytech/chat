@@ -249,7 +249,10 @@
 		"proposal.targetPage": "Applies to page: {route}",
 		"proposal.targetPages": "Pages to update: {routes}",
 		"summary.pagesUpdated": "Pages updated: {routes}.",
-		"summary.technicalNotes": "Technical notes: {notes}"
+		"summary.technicalNotes": "Technical notes: {notes}",
+		"message.details": "Details",
+		"summary.pageUpdated": "Updated page: {route}.",
+		"summary.pageUpdatedTitled": "Updated the page \"{title}\"."
 	},
 	"overrides": {
 		"sidebar.empty": "No chats yet",

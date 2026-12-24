@@ -46,9 +46,12 @@ export function formatBuildSummary(
 	const lines: string[] = [];
 	if (facts.editFields) lines.push(translate("summary.editFields"));
 	lines.push(translate("summary.pagesUpdated").replace("{routes}", routes.join(", ")));
-	lines.push(translate("summary.written").replace("{title}", facts.title).replace("{count}", String(facts.blocks.length)).replace("{blocks}", facts.blocks.join(", ") || "—"));
-	if (input.diff.length) lines.push(translate("summary.changed").replace("{changes}", changes(input.diff, translate)));
-	const technicalNotes: string[] = [...input.warnings];
+	// Block identifiers and per-block change lists are technical: they go to Details, the reply stays plain language.
+	const technicalNotes: string[] = [
+		translate("summary.written").replace("{title}", facts.title).replace("{count}", String(facts.blocks.length)).replace("{blocks}", facts.blocks.join(", ") || "—")
+	];
+	if (input.diff.length) technicalNotes.push(translate("summary.changed").replace("{changes}", changes(input.diff, translate)));
+	technicalNotes.push(...input.warnings);
 	if (facts.fixed.length) {
 		technicalNotes.push(translate("summary.gateFixed").replace("{count}", String(facts.fixed.length)).replace("{issues}", facts.fixed.join("; ")));
 	}
@@ -97,21 +100,66 @@ export function formatLocalizedRunError(
 	return message;
 }
 
-const LEGACY_GATE_LINE = /^(?:Gate:\s*errors fixed after a rejected write:|Проверка:\s*исправлено ошибок после отказа гейта:)/i;
+/** Summary lines with block identifiers or gate codes, in English and Russian, as written by older and current builds. */
+const TECHNICAL_SUMMARY_LINE = /^(?:Gate:|Проверка:|Written:\s*["«]|Записано:\s*["«]|Changes:|Изменения:)/i;
+const WRITTEN_TITLE = /^(?:Written|Записано):\s*["«](.+?)["»]/i;
+const PAGES_LINE = /^(?:Pages updated:|Обновлены страницы:)/i;
 
-/** Move legacy inline gate-fix lines from older saved replies into Details so chat bubbles stay plain language. */
-export function splitLegacyGateNotes(text: string): { cleanText: string; extractedNotes: string[] } {
+export type SavedReplySummary = {
+	cleanText: string;
+	extractedNotes: string[];
+	/** Title from a removed "Written" line, used to phrase a plain reply when nothing plain remains. */
+	writtenTitle: string | null;
+	hasPagesLine: boolean;
+};
+
+/**
+ * Split a saved Build reply into plain text and technical notes. Works for replies saved by older builds
+ * (inline "Written: ..., blocks: ...", "Changes: ...", "Gate: ...") and for newer ones. Display only: stored text is untouched.
+ */
+export function splitSavedReplySummary(text: string): SavedReplySummary {
 	const extractedNotes: string[] = [];
 	const kept: string[] = [];
+	let writtenTitle: string | null = null;
+	let hasPagesLine = false;
 	for (const line of text.split("\n")) {
-		if (LEGACY_GATE_LINE.test(line.trim())) {
-			extractedNotes.push(line.trim());
+		const trimmed = line.trim();
+		if (TECHNICAL_SUMMARY_LINE.test(trimmed)) {
+			extractedNotes.push(trimmed);
+			const title = WRITTEN_TITLE.exec(trimmed)?.[1]?.trim();
+			if (title && !writtenTitle) writtenTitle = title;
 		} else {
+			if (PAGES_LINE.test(trimmed)) hasPagesLine = true;
 			kept.push(line);
 		}
 	}
 	return {
 		cleanText: kept.join("\n").replace(/\n{3,}/g, "\n\n").trim(),
-		extractedNotes
+		extractedNotes,
+		writtenTitle,
+		hasPagesLine
 	};
+}
+
+/** Move legacy inline gate-fix lines from older saved replies into Details so chat bubbles stay plain language. */
+export function splitLegacyGateNotes(text: string): { cleanText: string; extractedNotes: string[] } {
+	const { cleanText, extractedNotes } = splitSavedReplySummary(text);
+	return { cleanText, extractedNotes };
+}
+
+/** Routes a saved proposal changed, from its stored target route, sitePages and EditorY pages. */
+export function savedProposalRoutes(proposal: {
+	targetRoute?: string;
+	sitePages?: Record<string, unknown>;
+	editory?: Record<string, unknown>;
+} | null | undefined): string[] {
+	if (!proposal) return [];
+	const routes = new Set<string>();
+	if (proposal.targetRoute?.trim()) routes.add(proposal.targetRoute.trim());
+	const sitePages = Object.keys(proposal.sitePages ?? {});
+	const editory = Object.keys(proposal.editory ?? {});
+	if (sitePages.length || editory.length || proposal.targetRoute?.trim()) routes.add("/");
+	for (const route of sitePages) routes.add(route);
+	for (const route of editory) routes.add(route);
+	return [...routes];
 }

@@ -223,6 +223,27 @@ export type PreviewContactForm = {
 };
 
 const CONTACT_ROUTES = new Set(["/contact", "/contacts", "/contact-us", "/feedback"]);
+const CONTACT_SLUGS = new Set(["contact", "contacts", "contact-us", "feedback", "kontakty"]);
+
+/**
+ * True when the displayed page itself is a contact page although the active route is not a contact route.
+ * Older saved projects can keep the contact page as the project's current page under "/" (for example the
+ * restaurant project opens on "/" while showing the contact page), so the route alone misses it.
+ * Only the home route is considered, so other routes never pick up a stale contact document.
+ */
+export function isContactPageDocument(activeRoute: string, page: PageV2 | null | undefined): boolean {
+	if (!page) return false;
+	const normRoute = activeRoute.trim().replace(/\/+$/, "") || "/";
+	if (normRoute !== "/") return false;
+	const slug = typeof page.slug === "string" ? page.slug.trim().toLowerCase() : "";
+	return CONTACT_SLUGS.has(slug);
+}
+
+/** Index of the first footer block: the preview contact form is placed before the footer, inside the page content. */
+export function contactFormInsertIndex(blocks: ReadonlyArray<{ item?: string }>): number {
+	const index = blocks.findIndex((block) => typeof block.item === "string" && block.item.startsWith("footer"));
+	return index === -1 ? blocks.length : index;
+}
 
 function isRussianPage(page: PageV2 | null | undefined): boolean {
 	if (page?.locale?.toLowerCase().startsWith("ru")) return true;
@@ -240,9 +261,9 @@ export function resolvePreviewContactForm(
 	const configured = ext?.mutations?.contactForm;
 	if (configured && Array.isArray(configured.fields) && configured.fields.length > 0) {
 		const endpoint = (configured.endpoint || "/contact").trim().replace(/\/+$/, "") || "/";
-		if (normRoute === endpoint || CONTACT_ROUTES.has(normRoute)) return configured;
+		if (normRoute === endpoint || CONTACT_ROUTES.has(normRoute) || isContactPageDocument(normRoute, page)) return configured;
 	}
-	if (!CONTACT_ROUTES.has(normRoute)) return null;
+	if (!CONTACT_ROUTES.has(normRoute) && !isContactPageDocument(normRoute, page)) return null;
 	if (isRussianPage(page)) {
 		return {
 			endpoint: "/contact",

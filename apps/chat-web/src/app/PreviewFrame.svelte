@@ -13,7 +13,7 @@
 	import { blocksOf, getCurrentPage } from "$lib/page-store";
 	import { getSelectedProject } from "$lib/project";
 	import { readEditableEntityExt } from "$lib/entity/cms-store";
-	import { hasMeaningfulEditoryMarkdown, isStarterStubPage, pageFromEditoryMarkdown, resolvePreviewContactForm } from "$lib/entity/editory-preview";
+	import { hasMeaningfulEditoryMarkdown, isStarterStubPage, pageFromEditoryMarkdown, resolvePreviewContactForm, contactFormInsertIndex } from "$lib/entity/editory-preview";
 	import { getActiveRoute, normalizeRoutePath } from "$lib/entity/site-pages.svelte";
 	import PreviewBlock from "./PreviewBlock.svelte";
 	import { previewSettings } from "$lib/browser/preview-settings.svelte";
@@ -50,30 +50,16 @@
 		formSubmitted = false;
 	});
 
+	// Place the form inside the page content, before the footer, so it is not hidden below the footer.
+	const formIndex = $derived(contactFormInsertIndex(blocks));
+
 	function onPreviewFormSubmit(event: SubmitEvent) {
 		event.preventDefault();
 		formSubmitted = true;
 	}
 </script>
 
-<Box class="min-h-screen bg-background text-foreground" data-slot="preview-frame">
-	{#key frame.reload}
-		{#if blocks.length === 0}
-			<!-- Empty page (or none yet): the drop zone. Drag events land on the host drop layer over the frame; "+" adds too. -->
-			<Box class="p-4" data-slot="preview-empty">
-				<Box
-					class="flex min-h-64 flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border p-8 text-center"
-					data-slot="preview-empty-drop"
-				>
-					<Text tag="p" class="text-base font-semibold text-foreground">{t("preview.emptyDrop")}</Text>
-					<Text tag="p" class="max-w-md text-sm text-muted-foreground">{t("preview.emptyHint")}</Text>
-				</Box>
-			</Box>
-		{:else}
-			{#each blocks as block (block.id)}
-				<PreviewBlock {block} clean={previewSettings.hideServiceLabels} />
-			{/each}
-		{/if}
+	{#snippet contactFormSection()}
 		{#if contactForm}
 			<Box tag="section" class="mx-auto max-w-2xl px-6 py-12" data-slot="preview-contact-form">
 				<Stack align="stretch" class="gap-4 rounded-xl border border-border bg-card p-6 text-card-foreground shadow-sm">
@@ -116,6 +102,35 @@
 					{/if}
 				</Stack>
 			</Box>
+		{/if}
+	{/snippet}
+
+<Box class="min-h-screen bg-background text-foreground" data-slot="preview-frame">
+	{#key frame.reload}
+		{#if blocks.length === 0}
+			<!-- Empty page (or none yet): the drop zone. Drag events land on the host drop layer over the frame; "+" adds too. -->
+			<Box class="p-4" data-slot="preview-empty">
+				<Box
+					class="flex min-h-64 flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border p-8 text-center"
+					data-slot="preview-empty-drop"
+				>
+					<Text tag="p" class="text-base font-semibold text-foreground">{t("preview.emptyDrop")}</Text>
+					<Text tag="p" class="max-w-md text-sm text-muted-foreground">{t("preview.emptyHint")}</Text>
+				</Box>
+			</Box>
+			{#if contactForm}
+				{@render contactFormSection()}
+			{/if}
+		{:else}
+			{#each blocks as block, index (block.id)}
+				{#if contactForm && index === formIndex}
+					{@render contactFormSection()}
+				{/if}
+				<PreviewBlock {block} clean={previewSettings.hideServiceLabels} />
+			{/each}
+			{#if contactForm && formIndex >= blocks.length}
+				{@render contactFormSection()}
+			{/if}
 		{/if}
 	{/key}
 </Box>

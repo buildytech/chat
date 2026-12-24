@@ -18,7 +18,8 @@ import { Copy, Check, Pencil, Share2, ThumbsDown, ThumbsUp } from "$lib/shell-ic
 	import MarkdownText from "./MarkdownText.svelte";
 	import ProposalDiff from "./ProposalDiff.svelte";
 	import { askAnswerActions } from "../core/ask-actions.ts";
-	import { splitLegacyGateNotes } from "../core/summary-format.ts";
+	import { savedProposalRoutes, splitSavedReplySummary } from "../core/summary-format.ts";
+	import { diffRows } from "../core/change-text.ts";
 
 	let {
 		message,
@@ -36,8 +37,25 @@ import { Copy, Check, Pencil, Share2, ThumbsDown, ThumbsUp } from "$lib/shell-ic
 
 	const run = $derived(message.run);
 	const proposal = $derived(message.proposal);
-	const parsedText = $derived(message.role === "assistant" ? splitLegacyGateNotes(message.text) : { cleanText: message.text, extractedNotes: [] });
-	const body = $derived(parsedText.cleanText);
+	const parsedText = $derived(
+		message.role === "assistant"
+			? splitSavedReplySummary(message.text)
+			: { cleanText: message.text, extractedNotes: [], writtenTitle: null, hasPagesLine: false }
+	);
+	// Plain reply: which pages changed. Saved replies whose only summary was technical get a plain sentence here.
+	const body = $derived.by(() => {
+		const clean = parsedText.cleanText;
+		if (!proposal || parsedText.extractedNotes.length === 0) return clean;
+		if (parsedText.hasPagesLine || /Pages to update:|Applies to page:|Страницы|страниц/i.test(clean)) return clean;
+		const routes = savedProposalRoutes(proposal);
+		let plain: string;
+		if (routes.length > 1) plain = t("summary.pagesUpdated").replace("{routes}", routes.join(", "));
+		else if (routes.length === 1) plain = t("summary.pageUpdated").replace("{route}", routes[0] ?? "/");
+		else if (parsedText.writtenTitle || proposal.title) plain = t("summary.pageUpdatedTitled").replace("{title}", parsedText.writtenTitle || proposal.title || "");
+		else plain = t("summary.pageUpdated").replace("{route}", "/");
+		return [clean, plain].filter(Boolean).join("\n\n");
+	});
+	const diffNotes = $derived(proposal?.diff ? diffRows(proposal.diff, t).map((row) => row.text) : []);
 	const technicalNotes = $derived([...(proposal?.warnings ?? []), ...parsedText.extractedNotes]);
 	const askActions = $derived(message.mode === "ask" && message.answer ? askAnswerActions(parsedText.cleanText) : null);
 
@@ -152,10 +170,11 @@ import { Copy, Check, Pencil, Share2, ThumbsDown, ThumbsUp } from "$lib/shell-ic
 			{#if proposal}
 				<ProposalDiff {message} {onApply} {onDiscard} />
 			{/if}
-			{#if run && !previewSettings.hideServiceLabels}
+			{#if (run || technicalNotes.length || diffNotes.length) && !previewSettings.hideServiceLabels}
 				<Disclosure class="group">
-					<Summary class="w-fit gap-2 rounded py-1 text-xs text-muted-foreground">{t("composer.details")}</Summary>
+					<Summary class="w-fit gap-2 rounded py-1 text-xs text-muted-foreground">{t("message.details")}</Summary>
 					<Stack align="stretch" class="gap-2 py-2">
+						{#if run}
 						<Text tag="p" class="font-mono text-xs text-muted-foreground">
 							{t("usage.runModel").replace("{label}", run.modelLabel).replace("{id}", run.modelId)}
 						</Text>
@@ -189,12 +208,14 @@ import { Copy, Check, Pencil, Share2, ThumbsDown, ThumbsUp } from "$lib/shell-ic
 								{t("usage.tools").replace("{list}", run.tools.join(", "))}
 							</Text>
 						{/if}
-						{#if technicalNotes.length}
-							<Text tag="p" class="text-xs text-muted-foreground" data-slot="proposal-technical-notes">
-								{t("summary.technicalNotes").replace("{notes}", technicalNotes.join(" · "))}
-							</Text>
-						{/if}
 						<UsageCost cost={run.usage?.cost} />
+						{/if}
+						{#if diffNotes.length}
+							<Text tag="p" class="whitespace-pre-line text-xs text-muted-foreground" data-slot="proposal-diff-details">{diffNotes.join("\n")}</Text>
+						{/if}
+						{#if technicalNotes.length}
+							<Text tag="p" class="whitespace-pre-line text-xs text-muted-foreground" data-slot="proposal-technical-notes">{technicalNotes.join("\n")}</Text>
+						{/if}
 					</Stack>
 				</Disclosure>
 			{/if}

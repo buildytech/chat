@@ -5,8 +5,8 @@ import { SYSTEM_BUILD, buildStarterCmsExtension, summarizeEntityForPrompt } from
 import { sessionDefIssues } from "../../packages/page-contract/src/session.ts";
 import { loadSessionsJson, restoreQuarantinedSession, useStorageForTests } from "../../apps/chat-web/src/lib/browser/persist.ts";
 import { STORAGE_KEYS, quarantine, readQuarantine, type StorageLike } from "../../apps/chat-web/src/lib/browser/storage-v1.ts";
-import { extractEditoryTitle, hasMeaningfulEditoryMarkdown, isEditoryArticlePage, isStarterStubPage, markdownFromPage, pageFromEditoryMarkdown, parseEditoryMarkdown, resolvePreviewContactForm } from "../../apps/chat-web/src/lib/entity/editory-preview.ts";
-import { collectProposalRoutes, formatBuildSummary, formatLocalizedRunError, splitLegacyGateNotes } from "../../apps/chat-web/src/modules/chat/core/summary-format.ts";
+import { contactFormInsertIndex, extractEditoryTitle, hasMeaningfulEditoryMarkdown, isEditoryArticlePage, isStarterStubPage, markdownFromPage, pageFromEditoryMarkdown, parseEditoryMarkdown, resolvePreviewContactForm } from "../../apps/chat-web/src/lib/entity/editory-preview.ts";
+import { collectProposalRoutes, formatBuildSummary, formatLocalizedRunError, savedProposalRoutes, splitLegacyGateNotes, splitSavedReplySummary } from "../../apps/chat-web/src/modules/chat/core/summary-format.ts";
 import { prepareEntityExport } from "../../apps/chat-web/src/lib/page-store/entity-pack.ts";
 import { classifyProviderFailure } from "../../packages/provider-xai/src/errors.ts";
 import chatEn from "../../apps/chat-web/src/modules/chat/i18n/en.json" with { type: "json" };
@@ -138,7 +138,9 @@ test("Item 5 & 6: buildSummary lists changed pages in plain language and keeps g
 	}, tEn);
 	assert.match(out.text, /\/catalog, \/contact/);
 	assert.doesNotMatch(out.text, /entity_invalid|gateClean|gateFixed/i);
-	assert.deepEqual(out.technicalNotes, ["entity_invalid: missing email"]);
+	assert.doesNotMatch(out.text, /Written:|blocks:|header-simple|Changes:/);
+	assert.ok(out.technicalNotes.some((note) => note.startsWith('Written: "Ceramix"')));
+	assert.deepEqual(out.technicalNotes.filter((note) => !/^(Written|Changes):/.test(note)), ["entity_invalid: missing email"]);
 });
 
 test("Item 8: formatLocalizedRunError names the provider on 401 provider_unauthorized", () => {
@@ -210,9 +212,11 @@ test("Follow-up 4: splitLegacyGateNotes moves inline gate codes from old replies
 		"Проверка: исправлено ошибок после отказа гейта: 2 (entity_invalid; props_invalid)."
 	].join("\n");
 	const split = splitLegacyGateNotes(oldReply);
-	assert.equal(split.cleanText, "Записано: «Берёзка», блоков: 3.");
-	assert.equal(split.extractedNotes.length, 1);
-	assert.match(split.extractedNotes[0]!, /entity_invalid/);
+	// The legacy "Written" line lists block identifiers, so it moves to Details as well.
+	assert.equal(split.cleanText, "");
+	assert.ok(split.extractedNotes.some((note) => note.startsWith("Записано: «Берёзка»")));
+	assert.equal(split.extractedNotes.length, 2);
+	assert.ok(split.extractedNotes.some((note) => /entity_invalid/.test(note)));
 
 	const writeInvalid = formatLocalizedRunError("write_invalid", "invalid", "grok-4.20", tEn);
 	assert.doesNotMatch(writeInvalid, /write_invalid/);
@@ -232,4 +236,37 @@ test("Follow-up 6: classifyProviderFailure names the provider on 401 when provid
 	assert.match(or401.message, /API key/i);
 	const xai401 = classifyProviderFailure(401, "invalid key", "xAI");
 	assert.match(xai401.message, /xAI/);
+});
+
+test("Follow-up 7: saved replies with inline block identifiers show plain page text, technical lines go to Details", () => {
+	const saved = [
+		'Written: "Берёзка", blocks: 10 (header-simple inline, hero-simple mediaEnd, footer-simple brandLinks).',
+		'Changes: page: changed (/title); header-simple inline: added.',
+		"Gate: errors fixed after a rejected write: 3 (unknown_entity_field /entity/mutations/contactForm/fields/2/name)."
+	].join("\n");
+	const split = splitSavedReplySummary(saved);
+	assert.equal(split.cleanText, "");
+	assert.equal(split.extractedNotes.length, 3);
+	assert.equal(split.writtenTitle, "Берёзка");
+	assert.equal(split.hasPagesLine, false);
+
+	const newer = 'Pages updated: /, /menu, /contact.\nWritten: "Зерно", blocks: 7 (header-simple inline).';
+	const splitNewer = splitSavedReplySummary(newer);
+	assert.equal(splitNewer.cleanText, "Pages updated: /, /menu, /contact.");
+	assert.equal(splitNewer.hasPagesLine, true);
+	assert.deepEqual(savedProposalRoutes({ sitePages: { "/menu": {}, "/contact": {} }, editory: { "/posts/a": "" } }), ["/", "/menu", "/contact", "/posts/a"]);
+	assert.deepEqual(savedProposalRoutes({}), []);
+});
+
+test("Follow-up 8: contact form shows for a saved contact page kept under / and is placed before the footer", () => {
+	const contact = { ...emptyPage({ title: "Контакты", locale: "ru", id: "p-contact" }), slug: "contact" };
+	const form = resolvePreviewContactForm("/", null, contact);
+	assert.ok(form);
+	assert.equal(form.submitLabel, "Отправить");
+	const home = { ...emptyPage({ title: "Берёзка", locale: "ru", id: "p-home" }), slug: "home" };
+	assert.equal(resolvePreviewContactForm("/", null, home), null);
+	const menu = { ...emptyPage({ title: "Меню", locale: "ru", id: "p-menu" }), slug: "contact" };
+	assert.equal(resolvePreviewContactForm("/menu", null, menu), null);
+	assert.equal(contactFormInsertIndex([{ item: "header-simple" }, { item: "cta-simple" }, { item: "footer-simple" }]), 2);
+	assert.equal(contactFormInsertIndex([{ item: "header-simple" }]), 1);
 });

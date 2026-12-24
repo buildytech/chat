@@ -249,7 +249,10 @@
 		"proposal.targetPage": "Применится к странице: {route}",
 		"proposal.targetPages": "Будут обновлены страницы: {routes}",
 		"summary.pagesUpdated": "Обновлены страницы: {routes}.",
-		"summary.technicalNotes": "Технические заметки: {notes}"
+		"summary.technicalNotes": "Технические заметки: {notes}",
+		"message.details": "Подробности",
+		"summary.pageUpdated": "Обновлена страница: {route}.",
+		"summary.pageUpdatedTitled": "Обновлена страница «{title}»."
 	},
 	"overrides": {
 		"sidebar.empty": "Пока нет чатов",
